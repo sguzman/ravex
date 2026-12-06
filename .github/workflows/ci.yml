@@ -36,6 +36,12 @@ jobs:
         run: |
           nix run path:. -- profile-smoke --out "$RUNNER_TEMP/ravex-profile"
           bash scripts/check-profile.sh "$RUNNER_TEMP/ravex-profile"
+      - name: Build E001 and exercise candidate correctness
+        run: |
+          for mode in candidate-smoke candidate-smoke10; do
+            nix run path:.#candidate -- "$mode" --out "$RUNNER_TEMP/ravex-$mode"
+            bash scripts/check-candidate.sh "$RUNNER_TEMP/ravex-$mode"
+          done
       - name: Upload lock and diagnostic reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -43,6 +49,8 @@ jobs:
           name: ravex-smoke
           path: |
             flake.lock
+            ${{ runner.temp }}/ravex-candidate-smoke.tar.gz
+            ${{ runner.temp }}/ravex-candidate-smoke10.tar.gz
             ${{ runner.temp }}/ravex-profile.tar.gz
             ${{ runner.temp }}/ravex-isolate.tar.gz
             ${{ runner.temp }}/ravex-smoke/

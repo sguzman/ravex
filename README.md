@@ -26,3 +26,7 @@ The initial synthetic workload is a pilot and correctness smoke test, not a clai
 ## Targeted profiling
 
 `nix run . -- profile` reuses the pilot workload and decoder derivations to compare CPU time, context switches, RSS and faults at 1/1, 8/1 and 8/8 threads/frame delay. Existing perf is optional; no extra system packages or privileges required. `profile-smoke` is the CI-size equivalent. These resource totals are indirect evidence, not per-lock measurements.
+
+## Experimental decoder E001
+
+After CI validation, `nix run .#candidate -- candidate` compares the unmodified Rust decoder to the patched Rust decoder on the cached pilot clip. It builds only the extra candidate derivation when not cached. See [E001 reasoning and gates](docs/E001-pending-merge-fast-path.md). No system changes or uploads.

@@ -3,14 +3,18 @@ set -Eeuo pipefail
 export LC_ALL=C
 mode=${1:-local}
 shift || true
+pix_fmt=yuv420p
 case "$mode" in
   local) repeats=10; resolution=1920x1080; frames=360; threads=(1 8) ;;
   isolate) repeats=3; resolution=1920x1080; frames=360; threads=(1 2 4 8 16) ;;
   isolate-smoke) repeats=1; resolution=320x240; frames=24; threads=(1 2) ;;
   profile) repeats=6; resolution=1920x1080; frames=360; threads=(1 8) ;;
   profile-smoke) repeats=2; resolution=320x240; frames=24; threads=(1 2) ;;
+  candidate) repeats=6; resolution=1920x1080; frames=360; threads=(1 8) ;;
+  candidate-smoke) repeats=2; resolution=320x240; frames=24; threads=(1 2) ;;
+  candidate-smoke10) repeats=2; resolution=320x240; frames=24; threads=(1 2); pix_fmt=yuv420p10le ;;
   smoke) repeats=2; resolution=320x240; frames=24; threads=(1) ;;
-  *) echo "Usage: ravex [local|smoke|isolate|isolate-smoke|profile|profile-smoke] [--out NEW_DIR]" >&2; exit 2 ;;
+  *) echo "Usage: ravex [local|smoke|isolate|isolate-smoke|profile|profile-smoke|candidate|candidate-smoke|candidate-smoke10] [--out NEW_DIR]" >&2; exit 2 ;;
 esac
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
 out="$HOME/Downloads/ravex-$mode-$stamp-$$"
@@ -53,7 +57,9 @@ printf 'mode=%s\nworkspace=%s\nnixpkgs=%s\nC=1a368347e480004ee4b1edd38e4ac1cef50
 } > "$out/environment.txt" 2>&1
 cache="${XDG_CACHE_HOME:-$HOME/.cache}/ravex"
 mkdir -p "$cache"
-key=$(printf '%s\n' "$RAVEX_FFMPEG" "$resolution" "$frames" 'testsrc2:30fps:8bit:crf32:cpu8:threads4:v1' | sha256sum | cut -d' ' -f1)
+encoding_key='testsrc2:30fps:8bit:crf32:cpu8:threads4:v1'
+if [[ $pix_fmt == yuv420p10le ]]; then encoding_key='testsrc2:30fps:10bit:crf32:cpu8:threads4:v1'; fi
+key=$(printf '%s\n' "$RAVEX_FFMPEG" "$resolution" "$frames" "$encoding_key" | sha256sum | cut -d' ' -f1)
 clip="$cache/$key.ivf"
 (
   flock 9
@@ -61,13 +67,52 @@ clip="$cache/$key.ivf"
     tmp="$clip.tmp.$$"
     trap 'rm -f "$tmp"' EXIT
     "$RAVEX_FFMPEG" -hide_banner -loglevel error -y -f lavfi -i "testsrc2=size=$resolution:rate=30" \
-      -frames:v "$frames" -pix_fmt yuv420p -c:v libaom-av1 -cpu-used 8 -crf 32 -b:v 0 -threads 4 -f ivf "$tmp" > "$out/encode.log" 2>&1
+      -frames:v "$frames" -pix_fmt "$pix_fmt" -c:v libaom-av1 -cpu-used 8 -crf 32 -b:v 0 -threads 4 -f ivf "$tmp" > "$out/encode.log" 2>&1
     mv "$tmp" "$clip"
   fi
 ) 9>"$cache/$key.lock"
 sha256sum "$clip" > "$out/input.sha256"
 ffprobe -v error -count_frames -select_streams v:0 -show_entries stream=codec_name,width,height,pix_fmt,nb_read_frames -of json "$clip" > "$out/input.json"
 jq -e --arg n "$frames" '.streams[0].nb_read_frames == $n' "$out/input.json" >/dev/null
+if [[ $mode == candidate* ]]; then
+  : "${RAVEX_CANDIDATE:?Run the candidate flake app for E001}"
+  printf 'experiment=E001\npix_fmt=%s\n' "$pix_fmt" >> "$out/config.txt"
+  sha256sum "$RAVEX_CANDIDATE" >> "$out/environment.txt"
+  printf 'threads,delay,pair,order,decoder,elapsed_ns,user_s,system_s,voluntary_switches,involuntary_switches,peak_rss_kib,minor_faults,major_faults\n' > "$out/candidate.csv"
+  for t in "${threads[@]}"; do
+    delays=(1)
+    (( t == 1 )) || delays+=("$t")
+    for d in "${delays[@]}"; do
+      p="$out/e001-$t-$d"
+      printf 'E001: %s threads, frame delay %s\n' "$t" "$d"
+      for name in c baseline candidate; do
+        case "$name" in c) bin=$RAVEX_C ;; baseline) bin=$RAVEX_RUST ;; candidate) bin=$RAVEX_CANDIDATE ;; esac
+        timeout -k 5s 120s "$bin" -q -i "$clip" -o "$p-$name.md5" --muxer md5 --threads "$t" --framedelay "$d" > "$p-$name-check.log" 2>&1
+        test -s "$p-$name.md5"
+      done
+      cmp "$p-c.md5" "$p-baseline.md5"
+      cmp "$p-c.md5" "$p-candidate.md5"
+      if [[ -f "$out/reference.md5" ]]; then cmp "$out/reference.md5" "$p-c.md5"; else cp "$p-c.md5" "$out/reference.md5"; fi
+      for name in baseline candidate; do
+        bin=$RAVEX_RUST; [[ $name != candidate ]] || bin=$RAVEX_CANDIDATE
+        timeout -k 5s 120s "$bin" -q -i "$clip" -o /dev/null --muxer null --threads "$t" --framedelay "$d" > "$p-$name-warmup.log" 2>&1
+      done
+      for ((i=1;i<=repeats;i++)); do
+        order=(baseline candidate)
+        if (( i % 2 == 0 )); then order=(candidate baseline); fi
+        pos=0
+        for name in "${order[@]}"; do
+          pos=$((pos+1)); bin=$RAVEX_RUST; [[ $name != candidate ]] || bin=$RAVEX_CANDIDATE
+          prefix="$p-$i-$name"
+          "$RAVEX_TIMER" "$prefix.ns" "$RAVEX_TIME" -f '%U,%S,%w,%c,%M,%R,%F' -o "$prefix.resources" timeout -k 5s 120s "$bin" -q -i "$clip" -o /dev/null --muxer null --threads "$t" --framedelay "$d" > "$prefix.log" 2>&1
+          printf '%s,%s,%s,%s,%s,%s,%s\n' "$t" "$d" "$i" "$pos" "$name" "$(cat "$prefix.ns")" "$(cat "$prefix.resources")" >> "$out/candidate.csv"
+        done
+      done
+    done
+  done
+  echo 'E001 correctness checks passed; candidate paired measurements saved.' | tee "$out/summary.txt"
+  exit 0
+fi
 if [[ $mode == isolate || $mode == isolate-smoke ]]; then
   printf 'mask,threads,delay,pair,order,decoder,elapsed_ns,peak_rss_kib\n' > "$out/isolation.csv"
   masks=(auto avx2 avx512icl)

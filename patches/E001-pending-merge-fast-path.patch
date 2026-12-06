@@ -1,0 +1,14 @@
+diff --git a/src/thread_task.rs b/src/thread_task.rs
+--- a/src/thread_task.rs
++++ b/src/thread_task.rs
+@@ -299,6 +299,9 @@
+     #[inline]
+     fn merge_pending_frame(&self, c: &Rav1dContext) -> bool {
+-        let merge = self.pending_tasks_merge.swap(false, Ordering::SeqCst);
++        // Avoid taking exclusive ownership of the flag on an empty scan.
++        // Keep the original exchange when pending work is observed.
++        let merge = self.pending_tasks_merge.load(Ordering::SeqCst)
++            && self.pending_tasks_merge.swap(false, Ordering::SeqCst);
+         if merge {
+             let mut pending_tasks = self.pending_tasks.lock();
+             let range = {

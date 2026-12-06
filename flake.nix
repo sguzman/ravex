@@ -44,6 +44,10 @@
           runHook postInstall
         '';
       };
+      candidateDecoder = rustDecoder.overrideAttrs (old: {
+        pname = "ravex-rav1d-e001";
+        patches = (old.patches or []) ++ [ ./patches/E001-pending-merge-fast-path.patch ];
+      });
       timer = pkgs.runCommand "ravex-monotonic-timer" {
         nativeBuildInputs = [ pkgs.rustc pkgs.stdenv.cc ];
       } ''
@@ -66,9 +70,17 @@
           exec bash ${./scripts/run.sh} "$@"
         '';
       };
+      candidateRunner = pkgs.writeShellApplication {
+        name = "ravex-candidate";
+        text = ''
+          export RAVEX_CANDIDATE="${candidateDecoder}/bin/dav1d"
+          exec ${runner}/bin/ravex "$@"
+        '';
+      };
     in {
-      packages.${system} = { default = runner; dav1d = cDecoder; rav1d = rustDecoder; };
+      packages.${system} = { default = runner; dav1d = cDecoder; rav1d = rustDecoder; candidate = candidateRunner; rav1d-e001 = candidateDecoder; };
       apps.${system}.default = { type = "app"; program = "${runner}/bin/ravex"; };
+      apps.${system}.candidate = { type = "app"; program = "${candidateRunner}/bin/ravex-candidate"; };
       devShells.${system}.default = pkgs.mkShell {
         packages = with pkgs; [ bash rustc cargo clang llvm meson ninja nasm pkg-config shellcheck ffmpeg jq hyperfine ];
       };
