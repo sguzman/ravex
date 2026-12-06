@@ -1,13 +1,11 @@
 # Project state
 
-2026-12-06 — Bootstrap source authored. Current status is UNVERIFIED until GitHub Actions and local tests run.
+2026-12-06 — Bootstrap smoke verified on GitHub Actions run [47682601896](https://github.com/sguzman/ravex/actions/runs/47682601896), commit 9b0369fad2379ceff8f2a6ece12ace876ae87ce6.
 
-- Workspace: standalone Nix flake, no source fork.
-- Exact upstream revisions: see flake.nix.
-- Initial runner: synthetic 8-bit differential correctness and paired timings, optional perf, report archive, Rust monotonic timer.
-- CI: build and smoke with artifact, no authoritative timing.
-- Pending: check first CI run, fix compilation/CLI issues, commit generated flake.lock, verify runner failure behavior and the new monotonic timer, then request first single-command local pilot.
-- C01 pending: historical pin and corpus diversity, rigorous statistics and verified local measurements.
-- No benchmark results, parity claims, or local execution yet.
-- Next action: inspect latest push workflow. As of the 17:59 UTC continuation, runs 47681803015 and 47681886376 both remain queued. The follow-up adds timer/report contract checks, explicit linker and lockfile log capture. Use the latest head's CI results; older runs are diagnostic only. Do not ask owner to run until CI passes and bootstrap acceptance is met.
-- Owner preference: one local command from fish, no manual setup or tuning, cached build/workload, archive to Downloads. Architecture is established; routine CI iteration can use medium reasoning. Bootstrap verification remains pending.
+- Standalone Nix flake; exact upstream source and nixpkgs revisions, with lockfile captured verbatim from successful CI logs.
+- Both decoder builds passed, Rust monotonic timer tests passed, synthetic decoded-output MD5 equivalence passed, paired timing and archive contract passed.
+- Smoke artifact: [16001847692](https://github.com/sguzman/ravex/actions/runs/47682601896/artifacts/16001847692).
+- Prior intermediate commit 8642934 failed CI; superseded by the successful revision.
+- C01 is open. Next action: owner runs the local synthetic pilot with `nix run --refresh github:sguzman/ravex -- local` and returns the Downloads archive (or Nix error output if it fails before archive creation).
+- Local mode, 1080p and 8-thread equivalence, hardware counters, real corpus, historical comparator, and rigorous performance estimates remain unverified. Do not infer parity from CI.
+- Owner preference: one local command, no manual tuning, no automatic upload. Medium reasoning for iteration.
