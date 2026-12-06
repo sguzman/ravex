@@ -26,6 +26,12 @@ jobs:
         run: nix run path:. -- smoke --out "$RUNNER_TEMP/ravex-smoke"
       - name: Verify report contract
         run: bash scripts/check-report.sh "$RUNNER_TEMP/ravex-smoke"
+      - name: Exercise isolation matrix
+        run: |
+          nix run path:. -- isolate-smoke --out "$RUNNER_TEMP/ravex-isolate"
+          test "$(cat "$RUNNER_TEMP/ravex-isolate/exit-code.txt")" = 0
+          test -s "$RUNNER_TEMP/ravex-isolate/reference.md5"
+          awk -F, 'NR>1 {if(NF!=8 || $7<=0 || $8<=0) exit 1; n++} END {if(n<6 || n%2) exit 1}' "$RUNNER_TEMP/ravex-isolate/isolation.csv"
       - name: Upload lock and diagnostic reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -33,6 +39,7 @@ jobs:
           name: ravex-smoke
           path: |
             flake.lock
+            ${{ runner.temp }}/ravex-isolate.tar.gz
             ${{ runner.temp }}/ravex-smoke/
             ${{ runner.temp }}/ravex-smoke.tar.gz
           if-no-files-found: warn

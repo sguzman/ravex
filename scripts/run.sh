@@ -5,8 +5,10 @@ mode=${1:-local}
 shift || true
 case "$mode" in
   local) repeats=10; resolution=1920x1080; frames=360; threads=(1 8) ;;
+  isolate) repeats=3; resolution=1920x1080; frames=360; threads=(1 2 4 8 16) ;;
+  isolate-smoke) repeats=1; resolution=320x240; frames=24; threads=(1 2) ;;
   smoke) repeats=2; resolution=320x240; frames=24; threads=(1) ;;
-  *) echo "Usage: ravex [local|smoke] [--out NEW_DIR]" >&2; exit 2 ;;
+  *) echo "Usage: ravex [local|smoke|isolate|isolate-smoke] [--out NEW_DIR]" >&2; exit 2 ;;
 esac
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
 out="$HOME/Downloads/ravex-$mode-$stamp-$$"
@@ -64,6 +66,48 @@ clip="$cache/$key.ivf"
 sha256sum "$clip" > "$out/input.sha256"
 ffprobe -v error -count_frames -select_streams v:0 -show_entries stream=codec_name,width,height,pix_fmt,nb_read_frames -of json "$clip" > "$out/input.json"
 jq -e --arg n "$frames" '.streams[0].nb_read_frames == $n' "$out/input.json" >/dev/null
+if [[ $mode == isolate || $mode == isolate-smoke ]]; then
+  printf 'mask,threads,delay,pair,order,decoder,elapsed_ns,peak_rss_kib\n' > "$out/isolation.csv"
+  masks=(auto avx2 avx512icl)
+  # Restrict AVX-512 requests on hosts without the base capability.
+  if ! grep -qw avx512f /proc/cpuinfo; then masks=(auto avx2); fi
+  if ! grep -qw avx2 /proc/cpuinfo; then masks=(auto); fi
+  for mask in "${masks[@]}"; do
+    args=()
+    [[ $mask == auto ]] || args=(--cpumask "$mask")
+    for t in "${threads[@]}"; do
+      delays=(1)
+      (( t == 1 )) || delays+=("$t")
+      for d in "${delays[@]}"; do
+        # Limit the full factorial: scheduling comparison at auto; ISA comparison at normal delay.
+        if [[ $mask != auto && $d != "$t" ]]; then continue; fi
+        p="$out/$mask-$t-$d"
+        printf 'Isolation: %s, %s threads, frame delay %s\n' "$mask" "$t" "$d"
+        for name in c rust; do
+          bin=$RAVEX_C; [[ $name != rust ]] || bin=$RAVEX_RUST
+          "$bin" -q -i "$clip" -o "$p-$name.md5" --muxer md5 --threads "$t" --framedelay "$d" "${args[@]}" > "$p-$name-check.log" 2>&1
+          test -s "$p-$name.md5"
+          "$bin" -q -i "$clip" -o /dev/null --muxer null --threads "$t" --framedelay "$d" "${args[@]}" > "$p-$name-warmup.log" 2>&1
+        done
+        cmp "$p-c.md5" "$p-rust.md5"
+        if [[ -f "$out/reference.md5" ]]; then cmp "$out/reference.md5" "$p-c.md5"; else cp "$p-c.md5" "$out/reference.md5"; fi
+        for ((i=1;i<=repeats;i++)); do
+          order=(c rust)
+          if (( i % 2 == 0 )); then order=(rust c); fi
+          pos=0
+          for name in "${order[@]}"; do
+            pos=$((pos+1)); bin=$RAVEX_C; [[ $name != rust ]] || bin=$RAVEX_RUST
+            prefix="$p-$i-$name"
+            "$RAVEX_TIMER" "$prefix.ns" "$RAVEX_TIME" -f '%M' -o "$prefix.rss" "$bin" -q -i "$clip" -o /dev/null --muxer null --threads "$t" --framedelay "$d" "${args[@]}" > "$prefix.log" 2>&1
+            printf '%s,%s,%s,%s,%s,%s,%s,%s\n' "$mask" "$t" "$d" "$i" "$pos" "$name" "$(cat "$prefix.ns")" "$(cat "$prefix.rss")" >> "$out/isolation.csv"
+          done
+        done
+      done
+    done
+  done
+  echo 'Isolation correctness checks passed; raw timings saved.' | tee "$out/summary.txt"
+  exit 0
+fi
 decode() {
   local bin=$1 t=$2 mux=$3 dest=$4
   "$bin" -q -i "$clip" -o "$dest" --muxer "$mux" --threads "$t" --framedelay "$t"
