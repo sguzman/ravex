@@ -19,3 +19,6 @@ Implemented isolate and isolate-smoke modes using the existing decoder derivatio
 
 ## C01 isolation completed
 Local exit 0, 114 timings, 19 configurations, matching decoded checksums. [Results](results/C01-isolation-002.md). Auto 8 threads delay 1: +8.51%; delay 8: +43.42%. SIMD caps retain the large multithread gap. Next audit pinned scheduler implementations and prepare targeted profiling; no local request yet. C01 remains open (historical and diverse corpus pending). Raw archive not committed; summary persisted.
+
+## Scheduler source audit
+Verified pinned C/Rust scheduler differences S01–S05 in [audit](docs/scheduler-audit.md). Main hypotheses: wakeup policy, mutex pending queue, task read locks, redundant-looking RMWs, CAS unlink. No causal evidence or patch yet. Next implement cached targeted profiling runner with GNU time CPU and context switches; optional perf only; CI gate before local request. Medium remains appropriate for runner; consider High before synchronization changes.
