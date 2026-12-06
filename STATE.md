@@ -9,3 +9,7 @@
 - C01 is open. Next action: owner runs the local synthetic pilot with `nix run --refresh github:sguzman/ravex -- local` and returns the Downloads archive (or Nix error output if it fails before archive creation).
 - Local mode, 1080p and 8-thread equivalence, hardware counters, real corpus, historical comparator, and rigorous performance estimates remain unverified. Do not infer parity from CI.
 - Owner preference: one local command, no manual tuning, no automatic upload. Medium reasoning for iteration.
+
+## First local pilot — 2026-12-06
+
+Successful exit 0; 40/40 timed runs, matching MD5 across both decoders and thread counts. On Zen 4 (7950X), synthetic 1080p 360-frame 8-bit clip, median paired Rust elapsed overhead +18.8966595% (1 thread) and +40.379382% (8 threads). See [pilot results](results/C01-pilot-001.md). No hardware counters: perf unavailable; boost disabled, powersave governor, perf_event_paranoid=2. Initial network downloads slow, but builds and clip generation completed. No additional human action until the next experiment runner is prepared. Next: isolate ISA dispatch and thread scaling with cached binaries, improve optional profiling without privileged system changes, then broaden corpus. Do not infer language-only effects from unmatched upstream revisions.
