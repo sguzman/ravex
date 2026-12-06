@@ -25,3 +25,6 @@ Verified pinned C/Rust scheduler differences S01–S05 in [audit](docs/scheduler
 
 ## Targeted resource profiling runner
 Implemented profile/profile-smoke: same cached clip and unchanged decoder derivations, 1/1, 8/1, 8/8 (threads/delay), six alternating pairs per configuration (36 timed runs), GNU time aggregate user/system CPU, voluntary/involuntary context switches, peak RSS and page faults. Monotonic wall time; optional existing perf separate from timed measurements. Cross-config MD5 required. CI validates 12 smoke rows and archive. No per-lock attribution or scheduler traces; proc sampling deferred to avoid measurement perturbation. Next check CI and request one local archive only after green. Medium.
+
+## Resource profiling completed
+[Results](results/C02-profile-003.md): 36/36 runs, exit 0, common MD5; paired overhead 17.08/8.05/38.37% for 1/1,8/1,8/8. Voluntary switches 3.63x and 2.78x at 8/1 and 8/8. No perf. Strong indirect synchronization evidence, not causal attribution; switch counts alone do not explain concurrency gap. Next: HIGH reasoning requested for synchronization invariant audit and targeted instrumentation/patch design; no local run needed yet. C01 corpus and historical comparator remain open.
