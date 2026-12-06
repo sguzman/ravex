@@ -100,4 +100,5 @@ for t in "${threads[@]}"; do
 done
 awk -F, 'NR>1 {key=$1 SUBSEP $2; if($4=="c") c[key]=$5; else r[key]=$5; n[$1]=1}
 END {print "threads,pair,overhead_percent"; for(k in c) {split(k,a,SUBSEP); if(k in r) printf "%s,%s,%.6f\n",a[1],a[2],100*(r[k]/c[k]-1)}}' "$out/timings.csv" > "$out/paired-overhead.csv"
-echo "Correctness checks passed; raw paired timings saved."
+printf 'Correctness checks passed; raw paired timings saved.\n' > "$out/summary.txt"
+cat "$out/summary.txt"

@@ -45,7 +45,7 @@
         '';
       };
       timer = pkgs.runCommand "ravex-monotonic-timer" {
-        nativeBuildInputs = [ pkgs.rustc ];
+        nativeBuildInputs = [ pkgs.rustc pkgs.stdenv.cc ];
       } ''
         mkdir -p "$out/bin"
         rustc --edition=2021 -O ${./scripts/timer.rs} -o "$out/bin/ravex-timer"

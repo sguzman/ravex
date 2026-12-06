@@ -13,11 +13,19 @@ jobs:
       - uses: actions/checkout@v4
       - uses: cachix/install-nix-action@v31
       - name: Lock exact input revisions
-        run: nix flake lock
+        run: |
+          nix flake lock
+          echo RAVEX_LOCK_BEGIN
+          cat flake.lock
+          echo RAVEX_LOCK_END
       - name: Check shell syntax
         run: bash -n scripts/run.sh
+      - name: Test monotonic timer
+        run: nix develop path:. --command bash -euc 'rustc --edition=2021 -O scripts/timer.rs -o "$RUNNER_TEMP/ravex-timer"; bash scripts/test-timer.sh "$RUNNER_TEMP/ravex-timer"'
       - name: Build and run differential smoke
-        run: nix run . -- smoke --out "$RUNNER_TEMP/ravex-smoke"
+        run: nix run path:. -- smoke --out "$RUNNER_TEMP/ravex-smoke"
+      - name: Verify report contract
+        run: bash scripts/check-report.sh "$RUNNER_TEMP/ravex-smoke"
       - name: Upload lock and diagnostic reports
         if: always()
         uses: actions/upload-artifact@v4
