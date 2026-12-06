@@ -32,6 +32,10 @@ jobs:
           test "$(cat "$RUNNER_TEMP/ravex-isolate/exit-code.txt")" = 0
           test -s "$RUNNER_TEMP/ravex-isolate/reference.md5"
           awk -F, 'NR>1 {if(NF!=8 || $7<=0 || $8<=0) exit 1; n++} END {if(n<6 || n%2) exit 1}' "$RUNNER_TEMP/ravex-isolate/isolation.csv"
+      - name: Exercise resource profiling
+        run: |
+          nix run path:. -- profile-smoke --out "$RUNNER_TEMP/ravex-profile"
+          bash scripts/check-profile.sh "$RUNNER_TEMP/ravex-profile"
       - name: Upload lock and diagnostic reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -39,6 +43,7 @@ jobs:
           name: ravex-smoke
           path: |
             flake.lock
+            ${{ runner.temp }}/ravex-profile.tar.gz
             ${{ runner.temp }}/ravex-isolate.tar.gz
             ${{ runner.temp }}/ravex-smoke/
             ${{ runner.temp }}/ravex-smoke.tar.gz

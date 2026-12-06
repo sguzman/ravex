@@ -22,3 +22,7 @@ No clone, sudo, manual dependencies, command sequences, or CPU tuning. Nix cache
 - [Upstream source pins](flake.nix)
 
 The initial synthetic workload is a pilot and correctness smoke test, not a claim of representative AV1 performance. GitHub-hosted timing data are diagnostic only. The original source licenses remain with their respective upstream repositories.
+
+## Targeted profiling
+
+`nix run . -- profile` reuses the pilot workload and decoder derivations to compare CPU time, context switches, RSS and faults at 1/1, 8/1 and 8/8 threads/frame delay. Existing perf is optional; no extra system packages or privileges required. `profile-smoke` is the CI-size equivalent. These resource totals are indirect evidence, not per-lock measurements.

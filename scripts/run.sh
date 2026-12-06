@@ -7,8 +7,10 @@ case "$mode" in
   local) repeats=10; resolution=1920x1080; frames=360; threads=(1 8) ;;
   isolate) repeats=3; resolution=1920x1080; frames=360; threads=(1 2 4 8 16) ;;
   isolate-smoke) repeats=1; resolution=320x240; frames=24; threads=(1 2) ;;
+  profile) repeats=6; resolution=1920x1080; frames=360; threads=(1 8) ;;
+  profile-smoke) repeats=2; resolution=320x240; frames=24; threads=(1 2) ;;
   smoke) repeats=2; resolution=320x240; frames=24; threads=(1) ;;
-  *) echo "Usage: ravex [local|smoke|isolate|isolate-smoke] [--out NEW_DIR]" >&2; exit 2 ;;
+  *) echo "Usage: ravex [local|smoke|isolate|isolate-smoke|profile|profile-smoke] [--out NEW_DIR]" >&2; exit 2 ;;
 esac
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
 out="$HOME/Downloads/ravex-$mode-$stamp-$$"
@@ -106,6 +108,50 @@ if [[ $mode == isolate || $mode == isolate-smoke ]]; then
     done
   done
   echo 'Isolation correctness checks passed; raw timings saved.' | tee "$out/summary.txt"
+  exit 0
+fi
+if [[ $mode == profile || $mode == profile-smoke ]]; then
+  printf 'threads,delay,pair,order,decoder,elapsed_ns,user_s,system_s,voluntary_switches,involuntary_switches,peak_rss_kib,minor_faults,major_faults\n' > "$out/profile.csv"
+  for t in "${threads[@]}"; do
+    delays=(1)
+    (( t == 1 )) || delays+=("$t")
+    for d in "${delays[@]}"; do
+      p="$out/profile-$t-$d"
+      printf 'Profile: %s threads, frame delay %s\n' "$t" "$d"
+      for name in c rust; do
+        bin=$RAVEX_C; [[ $name != rust ]] || bin=$RAVEX_RUST
+        "$bin" -q -i "$clip" -o "$p-$name.md5" --muxer md5 --threads "$t" --framedelay "$d" > "$p-$name-check.log" 2>&1
+        test -s "$p-$name.md5"
+        "$bin" -q -i "$clip" -o /dev/null --muxer null --threads "$t" --framedelay "$d" > "$p-$name-warmup.log" 2>&1
+      done
+      cmp "$p-c.md5" "$p-rust.md5"
+      if [[ -f "$out/reference.md5" ]]; then cmp "$out/reference.md5" "$p-c.md5"; else cp "$p-c.md5" "$out/reference.md5"; fi
+      for ((i=1;i<=repeats;i++)); do
+        order=(c rust)
+        if (( i % 2 == 0 )); then order=(rust c); fi
+        pos=0
+        for name in "${order[@]}"; do
+          pos=$((pos+1)); bin=$RAVEX_C; [[ $name != rust ]] || bin=$RAVEX_RUST
+          prefix="$p-$i-$name"
+          "$RAVEX_TIMER" "$prefix.ns" "$RAVEX_TIME" -f '%U,%S,%w,%c,%M,%R,%F' -o "$prefix.resources" "$bin" -q -i "$clip" -o /dev/null --muxer null --threads "$t" --framedelay "$d" > "$prefix.log" 2>&1
+          printf '%s,%s,%s,%s,%s,%s,%s\n' "$t" "$d" "$i" "$pos" "$name" "$(cat "$prefix.ns")" "$(cat "$prefix.resources")" >> "$out/profile.csv"
+        done
+      done
+      if [[ $mode == profile ]]; then
+        if command -v perf >/dev/null 2>&1; then
+          for name in c rust; do
+            bin=$RAVEX_C; [[ $name != rust ]] || bin=$RAVEX_RUST
+            if ! perf stat -x, -o "$p-$name-perf.csv" -e task-clock,context-switches,cpu-migrations,cycles,instructions,branches,branch-misses,cache-misses -- "$bin" -q -i "$clip" -o /dev/null --muxer null --threads "$t" --framedelay "$d" > "$p-$name-perf.log" 2>&1; then
+              echo "perf unavailable for $t/$d/$name; GNU time measurements unaffected" >> "$out/perf-status.txt"
+            fi
+          done
+        else
+          echo "perf executable not found; GNU time measurements unaffected" > "$out/perf-status.txt"
+        fi
+      fi
+    done
+  done
+  echo 'Profile correctness checks passed; CPU and context-switch measurements saved.' | tee "$out/summary.txt"
   exit 0
 fi
 decode() {

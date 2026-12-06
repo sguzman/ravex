@@ -22,3 +22,6 @@ Local exit 0, 114 timings, 19 configurations, matching decoded checksums. [Resul
 
 ## Scheduler source audit
 Verified pinned C/Rust scheduler differences S01–S05 in [audit](docs/scheduler-audit.md). Main hypotheses: wakeup policy, mutex pending queue, task read locks, redundant-looking RMWs, CAS unlink. No causal evidence or patch yet. Next implement cached targeted profiling runner with GNU time CPU and context switches; optional perf only; CI gate before local request. Medium remains appropriate for runner; consider High before synchronization changes.
+
+## Targeted resource profiling runner
+Implemented profile/profile-smoke: same cached clip and unchanged decoder derivations, 1/1, 8/1, 8/8 (threads/delay), six alternating pairs per configuration (36 timed runs), GNU time aggregate user/system CPU, voluntary/involuntary context switches, peak RSS and page faults. Monotonic wall time; optional existing perf separate from timed measurements. Cross-config MD5 required. CI validates 12 smoke rows and archive. No per-lock attribution or scheduler traces; proc sampling deferred to avoid measurement perturbation. Next check CI and request one local archive only after green. Medium.
