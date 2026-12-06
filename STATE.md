@@ -31,3 +31,6 @@ Implemented profile/profile-smoke: same cached clip and unchanged decoder deriva
 
 ## High reasoning synchronization review — E001
 First isolated candidate: [E001](docs/E001-pending-merge-fast-path.md), a SeqCst load before pending-flag exchange, preserving true-path exchange, queue locks and wakeup logic. Audit found flag producers publish unconditionally; consumer and flush serialize under global task lock. No whole-program proof claimed. Other wakeup, lock and ordering changes deferred pending evidence. Separate Nix candidate app; same cached clip and baseline, 36 local timed runs after CI. 8/10-bit CI smoke, timeout, common C/Rust/candidate MD5 and schema. CI pending. Next check build/patch application and smoke; then ask owner for single local run. Medium appropriate for routine CI and result collection; High again for synchronization redesign. C01 historical/corpus and full flush/conformance gates remain open.
+
+## E001 CI correction
+Run 47710765449 failed before decoder execution: duplicate dynamic apps.${system} attribute in flake.nix. Grouped both apps under a single dynamic attribute. No algorithm change. Candidate compile and both 8/10-bit smoke gates still pending. Check latest CI before local QA.

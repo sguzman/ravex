@@ -79,8 +79,10 @@
       };
     in {
       packages.${system} = { default = runner; dav1d = cDecoder; rav1d = rustDecoder; candidate = candidateRunner; rav1d-e001 = candidateDecoder; };
-      apps.${system}.default = { type = "app"; program = "${runner}/bin/ravex"; };
-      apps.${system}.candidate = { type = "app"; program = "${candidateRunner}/bin/ravex-candidate"; };
+      apps.${system} = {
+        default = { type = "app"; program = "${runner}/bin/ravex"; };
+        candidate = { type = "app"; program = "${candidateRunner}/bin/ravex-candidate"; };
+      };
       devShells.${system}.default = pkgs.mkShell {
         packages = with pkgs; [ bash rustc cargo clang llvm meson ninja nasm pkg-config shellcheck ffmpeg jq hyperfine ];
       };
