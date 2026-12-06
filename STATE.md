@@ -16,3 +16,6 @@ Successful exit 0; 40/40 timed runs, matching MD5 across both decoders and threa
 
 ## C01 isolation matrix
 Implemented isolate and isolate-smoke modes using the existing decoder derivations and cached synthetic workload. Automatic/AVX2/AVX512ICL CPU masks where supported; thread counts 1,2,4,8,16; frame delay 1 vs thread count on automatic dispatch; three paired trials per configuration. CPU masks cap permitted features, not proof of dispatched instructions. This is exploratory, not a full factorial or causal attribution. All configurations must match a common decoded hash. CI isolation smoke pending. No local request until green. Hardware profiling remains deferred to avoid additional large downloads. Keep Medium; request High for difficult compiler-level reasoning.
+
+## C01 isolation completed
+Local exit 0, 114 timings, 19 configurations, matching decoded checksums. [Results](results/C01-isolation-002.md). Auto 8 threads delay 1: +8.51%; delay 8: +43.42%. SIMD caps retain the large multithread gap. Next audit pinned scheduler implementations and prepare targeted profiling; no local request yet. C01 remains open (historical and diverse corpus pending). Raw archive not committed; summary persisted.
