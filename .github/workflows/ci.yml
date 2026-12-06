@@ -1,0 +1,30 @@
+name: Ravex CI
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+      - name: Lock exact input revisions
+        run: nix flake lock
+      - name: Check shell syntax
+        run: bash -n scripts/run.sh
+      - name: Build and run differential smoke
+        run: nix run . -- smoke --out "$RUNNER_TEMP/ravex-smoke"
+      - name: Upload lock and diagnostic reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ravex-smoke
+          path: |
+            flake.lock
+            ${{ runner.temp }}/ravex-smoke/
+            ${{ runner.temp }}/ravex-smoke.tar.gz
+          if-no-files-found: warn

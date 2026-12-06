@@ -1,0 +1,69 @@
+{
+  description = "Ravex differential AV1 decoder performance laboratory";
+  inputs = {
+    nixpkgs.url = "github:NixOS/nixpkgs/b6018f87da91d19d0ab4cf979885689b469cdd41";
+    c-src = {
+      url = "github:videolan/dav1d/1a368347e480004ee4b1edd38e4ac1cef509b5b9";
+      flake = false;
+    };
+    rust-src = {
+      url = "github:memorysafety/rav1d/2e7216c20ac2a75de204d6c8d7268b75a45959b4";
+      flake = false;
+    };
+  };
+  outputs = { self, nixpkgs, c-src, rust-src }:
+    let
+      system = "x86_64-linux";
+      pkgs = import nixpkgs { inherit system; };
+      cDecoder = pkgs.stdenv.mkDerivation {
+        pname = "ravex-dav1d";
+        version = "1a368347";
+        src = c-src;
+        nativeBuildInputs = with pkgs; [ meson ninja pkg-config nasm ];
+        mesonBuildType = "release";
+        mesonFlags = [
+          "-Ddefault_library=static"
+          "-Denable_tests=false"
+          "-Dxxhash_muxer=disabled"
+        ];
+      };
+      rustDecoder = pkgs.rustPlatform.buildRustPackage {
+        pname = "ravex-rav1d";
+        version = "2e7216c2";
+        src = rust-src;
+        cargoLock.lockFile = rust-src + "/Cargo.lock";
+        nativeBuildInputs = with pkgs; [ nasm pkg-config ];
+        cargoBuildFlags = [ "-p" "rav1d-cli" "--bin" "dav1d" ];
+        doCheck = false; # Differential smoke test below; full upstream vectors in C01.
+        installPhase = ''
+          runHook preInstall
+          mkdir -p "$out/bin"
+          binary=$(find target -type f -path '*/release/dav1d' -print -quit)
+          test -n "$binary"
+          install -m755 "$binary" "$out/bin/dav1d"
+          runHook postInstall
+        '';
+      };
+      runner = pkgs.writeShellApplication {
+        name = "ravex";
+        runtimeInputs = with pkgs; [ bash coreutils findutils gawk gnugrep gnused diffutils ffmpeg time gnutar gzip util-linux jq ];
+        text = ''
+          export RAVEX_C="${cDecoder}/bin/dav1d"
+          export RAVEX_RUST="${rustDecoder}/bin/dav1d"
+          export RAVEX_REV="${self.rev or "uncommitted"}"
+          export RAVEX_NIXPKGS="b6018f87da91d19d0ab4cf979885689b469cdd41"
+          export RAVEX_RUSTC="${pkgs.rustc}/bin/rustc"
+          export RAVEX_CC="${pkgs.stdenv.cc}/bin/cc"
+          export RAVEX_FFMPEG="${pkgs.ffmpeg}/bin/ffmpeg"
+          export RAVEX_TIME="${pkgs.time}/bin/time"
+          exec bash ${./scripts/run.sh} "$@"
+        '';
+      };
+    in {
+      packages.${system} = { default = runner; dav1d = cDecoder; rav1d = rustDecoder; };
+      apps.${system}.default = { type = "app"; program = "${runner}/bin/ravex"; };
+      devShells.${system}.default = pkgs.mkShell {
+        packages = with pkgs; [ bash rustc cargo clang llvm meson ninja nasm pkg-config shellcheck ffmpeg jq hyperfine ];
+      };
+    };
+}

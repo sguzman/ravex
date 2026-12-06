@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+export LC_ALL=C
+mode=${1:-local}
+shift || true
+case "$mode" in
+  local) repeats=10; resolution=1920x1080; frames=360; threads=(1 8) ;;
+  smoke) repeats=2; resolution=320x240; frames=24; threads=(1) ;;
+  *) echo "Usage: ravex [local|smoke] [--out NEW_DIR]" >&2; exit 2 ;;
+esac
+stamp=$(date -u +%Y%m%dT%H%M%SZ)
+out="$HOME/Downloads/ravex-$mode-$stamp-$$"
+if [[ $# -gt 0 ]]; then
+  [[ $# == 2 && $1 == --out ]] || { echo "Expected --out NEW_DIR" >&2; exit 2; }
+  out=$2
+fi
+mkdir -p "$(dirname "$out")"
+mkdir "$out"
+out=$(realpath "$out")
+finish() {
+  local rc=$?
+  trap - EXIT
+  printf '%s\n' "$rc" > "$out/exit-code.txt"
+  if tar -czf "$out.tar.gz" -C "$(dirname "$out")" "$(basename "$out")"; then
+    printf '\nReport (exit %s): %s.tar.gz\n' "$rc" "$out"
+  else
+    echo "Archive failed; report directory: $out" >&2
+    [[ $rc != 0 ]] || rc=1
+  fi
+  exit "$rc"
+}
+trap finish EXIT
+trap 'echo "Failed at line $LINENO: $BASH_COMMAND" | tee -a "$out/error.log" >&2' ERR
+: "${RAVEX_C:?}" "${RAVEX_RUST:?}" "${RAVEX_FFMPEG:?}" "${RAVEX_TIME:?}"
+printf 'mode=%s\nworkspace=%s\nnixpkgs=%s\nC=1a368347e480004ee4b1edd38e4ac1cef509b5b9\nRust=2e7216c20ac2a75de204d6c8d7268b75a45959b4\nresolution=%s\nframes=%s\nrepeats=%s\n' "$mode" "$RAVEX_REV" "$RAVEX_NIXPKGS" "$resolution" "$frames" "$repeats" > "$out/config.txt"
+{
+  uname -srmo
+  lscpu
+  printf '\nAvailable CPUs: '; nproc
+  printf '\nCPU frequency governors:\n'
+  for f in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do [[ ! -r "$f" ]] || cat "$f"; done | sort | uniq -c
+  printf '\nPerf permissions: '; cat /proc/sys/kernel/perf_event_paranoid 2>/dev/null || true
+  "$RAVEX_RUSTC" -Vv
+  "$RAVEX_CC" --version
+  "$RAVEX_C" --version
+  "$RAVEX_RUST" --version
+  "$RAVEX_FFMPEG" -version
+  sha256sum "$RAVEX_C" "$RAVEX_RUST"
+} > "$out/environment.txt" 2>&1
+cache="${XDG_CACHE_HOME:-$HOME/.cache}/ravex"
+mkdir -p "$cache"
+key=$(printf '%s\n' "$RAVEX_FFMPEG" "$resolution" "$frames" 'testsrc2:30fps:8bit:crf32:cpu8:threads4:v1' | sha256sum | cut -d' ' -f1)
+clip="$cache/$key.ivf"
+(
+  flock 9
+  if [[ ! -s "$clip" ]]; then
+    tmp="$clip.tmp.$$"
+    trap 'rm -f "$tmp"' EXIT
+    "$RAVEX_FFMPEG" -hide_banner -loglevel error -y -f lavfi -i "testsrc2=size=$resolution:rate=30" \
+      -frames:v "$frames" -pix_fmt yuv420p -c:v libaom-av1 -cpu-used 8 -crf 32 -b:v 0 -threads 4 -f ivf "$tmp" > "$out/encode.log" 2>&1
+    mv "$tmp" "$clip"
+  fi
+) 9>"$cache/$key.lock"
+sha256sum "$clip" > "$out/input.sha256"
+ffprobe -v error -count_frames -select_streams v:0 -show_entries stream=codec_name,width,height,pix_fmt,nb_read_frames -of json "$clip" > "$out/input.json"
+jq -e --arg n "$frames" '.streams[0].nb_read_frames == $n' "$out/input.json" >/dev/null
+decode() {
+  local bin=$1 t=$2 mux=$3 dest=$4
+  "$bin" -q -i "$clip" -o "$dest" --muxer "$mux" --threads "$t" --framedelay "$t"
+}
+printf 'threads,pair,order,decoder,elapsed_ns,peak_rss_kib\n' > "$out/timings.csv"
+for t in "${threads[@]}"; do
+  printf 'Checking decoded output (%s threads)\n' "$t"
+  decode "$RAVEX_C" "$t" md5 "$out/c-$t.md5" > "$out/c-$t-check.log" 2>&1
+  decode "$RAVEX_RUST" "$t" md5 "$out/rust-$t.md5" > "$out/rust-$t-check.log" 2>&1
+  [[ -s "$out/c-$t.md5" && -s "$out/rust-$t.md5" ]]
+  cmp "$out/c-$t.md5" "$out/rust-$t.md5"
+  decode "$RAVEX_C" "$t" null /dev/null > "$out/c-$t-warmup.log" 2>&1
+  decode "$RAVEX_RUST" "$t" null /dev/null > "$out/rust-$t-warmup.log" 2>&1
+  for ((i=1; i<=repeats; i++)); do
+    order=(c rust); if (( i % 2 == 0 )); then order=(rust c); fi
+    pos=0
+    for name in "${order[@]}"; do
+      pos=$((pos+1)); bin=$RAVEX_C; [[ $name != rust ]] || bin=$RAVEX_RUST
+      prefix="$out/$t-$i-$name"
+      begin=$(date +%s%N)
+      "$RAVEX_TIME" -f '%M' -o "$prefix.rss" "$bin" -q -i "$clip" -o /dev/null --muxer null --threads "$t" --framedelay "$t" > "$prefix.log" 2>&1
+      end=$(date +%s%N)
+      printf '%s,%s,%s,%s,%s,%s\n' "$t" "$i" "$pos" "$name" "$((end-begin))" "$(cat "$prefix.rss")" >> "$out/timings.csv"
+    done
+  done
+  if [[ $mode == local ]] && command -v perf >/dev/null 2>&1; then
+    for name in c rust; do
+      bin=$RAVEX_C; [[ $name != rust ]] || bin=$RAVEX_RUST
+      if ! perf stat -x, -o "$out/perf-$t-$name.csv" -e cycles,instructions,branches,branch-misses,cache-references,cache-misses -- "$bin" -q -i "$clip" -o /dev/null --muxer null --threads "$t" --framedelay "$t" > "$out/perf-$t-$name.log" 2>&1; then
+        echo "perf unavailable for $t/$name (not a benchmark failure)" >> "$out/perf-status.txt"
+      fi
+    done
+  fi
+done
+awk -F, 'NR>1 {key=$1 SUBSEP $2; if($4=="c") c[key]=$5; else r[key]=$5; n[$1]=1}
+END {print "threads,pair,overhead_percent"; for(k in c) {split(k,a,SUBSEP); if(k in r) printf "%s,%s,%.6f\n",a[1],a[2],100*(r[k]/c[k]-1)}}' "$out/timings.csv" > "$out/paired-overhead.csv"
+echo "Correctness checks passed; raw paired timings saved."
