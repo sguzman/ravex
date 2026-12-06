@@ -31,7 +31,7 @@ finish() {
 }
 trap finish EXIT
 trap 'echo "Failed at line $LINENO: $BASH_COMMAND" | tee -a "$out/error.log" >&2' ERR
-: "${RAVEX_C:?}" "${RAVEX_RUST:?}" "${RAVEX_FFMPEG:?}" "${RAVEX_TIME:?}"
+: "${RAVEX_C:?}" "${RAVEX_RUST:?}" "${RAVEX_FFMPEG:?}" "${RAVEX_TIME:?}" "${RAVEX_TIMER:?}"
 printf 'mode=%s\nworkspace=%s\nnixpkgs=%s\nC=1a368347e480004ee4b1edd38e4ac1cef509b5b9\nRust=2e7216c20ac2a75de204d6c8d7268b75a45959b4\nresolution=%s\nframes=%s\nrepeats=%s\n' "$mode" "$RAVEX_REV" "$RAVEX_NIXPKGS" "$resolution" "$frames" "$repeats" > "$out/config.txt"
 {
   uname -srmo
@@ -83,10 +83,8 @@ for t in "${threads[@]}"; do
     for name in "${order[@]}"; do
       pos=$((pos+1)); bin=$RAVEX_C; [[ $name != rust ]] || bin=$RAVEX_RUST
       prefix="$out/$t-$i-$name"
-      begin=$(date +%s%N)
-      "$RAVEX_TIME" -f '%M' -o "$prefix.rss" "$bin" -q -i "$clip" -o /dev/null --muxer null --threads "$t" --framedelay "$t" > "$prefix.log" 2>&1
-      end=$(date +%s%N)
-      printf '%s,%s,%s,%s,%s,%s\n' "$t" "$i" "$pos" "$name" "$((end-begin))" "$(cat "$prefix.rss")" >> "$out/timings.csv"
+      "$RAVEX_TIMER" "$prefix.ns" "$RAVEX_TIME" -f '%M' -o "$prefix.rss" "$bin" -q -i "$clip" -o /dev/null --muxer null --threads "$t" --framedelay "$t" > "$prefix.log" 2>&1
+      printf '%s,%s,%s,%s,%s,%s\n' "$t" "$i" "$pos" "$name" "$(cat "$prefix.ns")" "$(cat "$prefix.rss")" >> "$out/timings.csv"
     done
   done
   if [[ $mode == local ]] && command -v perf >/dev/null 2>&1; then
@@ -96,6 +94,8 @@ for t in "${threads[@]}"; do
         echo "perf unavailable for $t/$name (not a benchmark failure)" >> "$out/perf-status.txt"
       fi
     done
+  elif [[ $mode == local ]]; then
+    echo "perf executable not found (not a benchmark failure)" >> "$out/perf-status.txt"
   fi
 done
 awk -F, 'NR>1 {key=$1 SUBSEP $2; if($4=="c") c[key]=$5; else r[key]=$5; n[$1]=1}

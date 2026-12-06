@@ -31,7 +31,7 @@
         pname = "ravex-rav1d";
         version = "2e7216c2";
         src = rust-src;
-        cargoLock.lockFile = rust-src + "/Cargo.lock";
+        cargoLock.lockFile = "${rust-src}/Cargo.lock";
         nativeBuildInputs = with pkgs; [ nasm pkg-config ];
         cargoBuildFlags = [ "-p" "rav1d-cli" "--bin" "dav1d" ];
         doCheck = false; # Differential smoke test below; full upstream vectors in C01.
@@ -44,6 +44,12 @@
           runHook postInstall
         '';
       };
+      timer = pkgs.runCommand "ravex-monotonic-timer" {
+        nativeBuildInputs = [ pkgs.rustc ];
+      } ''
+        mkdir -p "$out/bin"
+        rustc --edition=2021 -O ${./scripts/timer.rs} -o "$out/bin/ravex-timer"
+      '';
       runner = pkgs.writeShellApplication {
         name = "ravex";
         runtimeInputs = with pkgs; [ bash coreutils findutils gawk gnugrep gnused diffutils ffmpeg time gnutar gzip util-linux jq ];
@@ -55,6 +61,7 @@
           export RAVEX_RUSTC="${pkgs.rustc}/bin/rustc"
           export RAVEX_CC="${pkgs.stdenv.cc}/bin/cc"
           export RAVEX_FFMPEG="${pkgs.ffmpeg}/bin/ffmpeg"
+          export RAVEX_TIMER="${timer}/bin/ravex-timer"
           export RAVEX_TIME="${pkgs.time}/bin/time"
           exec bash ${./scripts/run.sh} "$@"
         '';
