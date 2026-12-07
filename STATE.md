@@ -49,3 +49,6 @@ CI 47731198272 failed applying the shutdown hunk to pinned src/lib.rs; prior smo
 
 ## I001 local results
 [Results](results/I001-local-005.md): 15 runs, 144 worker records, all hashes equal. 503002/1004267 median init frame visits at 8/8 and 16/16; picks nearly constant, no failed removals. C also has init scan; no differential cost established. Next compare C scheduler counters or inspect scan cost, with High for invariant-sensitive candidate design. No local QA now. E001 not promoted.
+
+## High reasoning E002 design
+Conservative init bitmap <=64 contexts; set under submission lock, clear only on observed init_done, clear at flush, preserve cyclic priority and readiness/wakeups; >64 original scan. Independent E002, no E001. Patch and actual-helper test script committed; neither compiled nor run yet. Next wire separate Nix build, candidate-wide runner and CI gates (60 local timings after green). No local request yet. Source-level argument only; full seek/flush/conformance and >64 runtime gates outstanding. Medium for integration and measurements. See docs/E002-init-candidate-mask.md.

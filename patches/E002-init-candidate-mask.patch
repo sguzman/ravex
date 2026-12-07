@@ -1,0 +1,109 @@
+diff --git a/src/internal.rs b/src/internal.rs
+--- a/src/internal.rs
++++ b/src/internal.rs
+@@ -265,7 +265,9 @@
+     /// section (typically when executing the next sbrow task locklessly).
+     /// See [`crate::thread_task::reset_task_cur`].
+     pub reset_task_cur: AtomicU32,
+-    pub cond_signaled: AtomicI32,
++    pub cond_signaled: AtomicI32,
++    // Candidate slots; changed only under the scheduler lock.
++    pub init_candidates: std::sync::atomic::AtomicU64,
+     pub delayed_fg_exec: RelaxedAtomic<i32>,
+     pub delayed_fg_cond: Condvar,
+     pub delayed_fg_progress: [AtomicI32; 2], /* [0]=started, [1]=completed */
+diff --git a/src/thread_task.rs b/src/thread_task.rs
+--- a/src/thread_task.rs
++++ b/src/thread_task.rs
+@@ -458,8 +458,12 @@
+     Ok(())
+ }
+ 
+-pub(crate) fn rav1d_task_frame_init(c: &Rav1dContext, fc: &Rav1dFrameContext) {
+-    fc.task_thread.init_done.store(0, Ordering::SeqCst);
++pub(crate) fn rav1d_task_frame_init(c: &Rav1dContext, fc: &Rav1dFrameContext) {
++    // The frame submission caller holds the scheduler lock.
++    if c.fc.len() <= 64 {
++        c.task_thread.init_candidates.fetch_or(1u64 << fc.index, Ordering::SeqCst);
++    }
++    fc.task_thread.init_done.store(0, Ordering::SeqCst);
+     let init_task = Rav1dTask::init(fc.index as c_uint);
+     fc.task_thread.insert_task(c, init_task, 1);
+ }
+@@ -758,7 +762,20 @@
+     }
+ }
+ 
+-pub fn rav1d_worker_task(task_thread: Arc<Rav1dTaskContextTaskThread>) {
++// Return the first candidate in cyclic frame order, removing it from this
++// scan's local snapshot. The caller guarantees first < 64.
++#[inline]
++fn next_init_index(mask: &mut u64, first: usize) -> Option<usize> {
++    if *mask == 0 {
++        return None;
++    }
++    let upper = *mask & (u64::MAX << first);
++    let i = (if upper != 0 { upper } else { *mask }).trailing_zeros() as usize;
++    *mask &= !(1u64 << i);
++    Some(i)
++}
++
++pub fn rav1d_worker_task(task_thread: Arc<Rav1dTaskContextTaskThread>) {
+     // The main thread will unpark us once `task_thread.c` is set.
+     thread::park();
+     let c = &*task_thread.c.lock().take().unwrap();
+@@ -801,13 +818,30 @@
+         let (fc, t_idx, prev_t) = 'found: {
+             if c.fc.len() > 1 {
+                 // run init tasks second
+-                'init_tasks: for fc in
+-                    wrapping_iter(c.fc.iter(), ttd.first.load(Ordering::SeqCst) as usize)
+-                {
+-                    let tasks = &fc.task_thread.tasks;
+-                    if fc.task_thread.init_done.load(Ordering::SeqCst) != 0 {
+-                        continue 'init_tasks;
+-                    }
++                let first = ttd.first.load(Ordering::SeqCst) as usize;
++                let masked = c.fc.len() <= 64;
++                let mut remaining = if masked {
++                    ttd.init_candidates.load(Ordering::SeqCst)
++                } else {
++                    0
++                };
++                let mut fallback = wrapping_iter(c.fc.iter(), first);
++                let frames = std::iter::from_fn(|| {
++                    if masked {
++                        next_init_index(&mut remaining, first).map(|i| &c.fc[i])
++                    } else {
++                        fallback.next()
++                    }
++                });
++                'init_tasks: for fc in frames {
++                    let tasks = &fc.task_thread.tasks;
++                    if fc.task_thread.init_done.load(Ordering::SeqCst) != 0 {
++                        // Submission and clear serialize on ttd.lock.
++                        if masked {
++                            ttd.init_candidates.fetch_and(!(1u64 << fc.index), Ordering::SeqCst);
++                        }
++                        continue 'init_tasks;
++                    }
+                     let t_idx = tasks.head.load(Ordering::SeqCst);
+                     if t_idx.is_none() {
+                         continue 'init_tasks;
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -828,9 +828,10 @@
+             }
+         }
+         for fc in c.fc.iter() {
+-            fc.task_thread.tasks.clear();
+-        }
+-        c.task_thread.first.store(0, Ordering::SeqCst);
++            fc.task_thread.tasks.clear();
++        }
++        c.task_thread.init_candidates.store(0, Ordering::SeqCst);
++        c.task_thread.first.store(0, Ordering::SeqCst);
+         c.task_thread.cur.set(c.fc.len() as u32);
+         c.task_thread
+             .reset_task_cur
