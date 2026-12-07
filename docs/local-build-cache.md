@@ -10,3 +10,6 @@ Cache eviction is manual (remove the chosen build key when no cached process is 
 
 ## Linker availability correction
 Local run on EndeavourOS reached final linking but GCC collect2 could not find ld. Rust wrapper explicitly requests mold; now pin mold and expose its bin directory in isolated PATH. Preserve the original v1 cache identity via exact original script bytes in scripts/cache-recipe-v1.txt, rather than hashing the edited orchestration script. The compatibility decision is limited to this linker-availability correction (no target/profile/compiler flag changes). Future incompatible recipe changes must explicitly change cache namespace. Existing artifacts may be reused subject to Cargo freshness checks. CI had passed previously, so local confirmation is required.
+
+## Verified local outcome
+See results/CACHE-local-007.md. Both builds reused all third-party crates; compilation still ~35s due to workspace code and linking. Actual verbose CLI invocation uses thin LTO, not the manifest's declared fat LTO; exact Nix-lane flag equivalence not established. Compare within lane only. Cache functionality verified locally.
