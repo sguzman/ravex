@@ -34,3 +34,6 @@ First isolated candidate: [E001](docs/E001-pending-merge-fast-path.md), a SeqCst
 
 ## E001 CI correction
 Run 47710765449 failed before decoder execution: duplicate dynamic apps.${system} attribute in flake.nix. Grouped both apps under a single dynamic attribute. No algorithm change. Candidate compile and both 8/10-bit smoke gates still pending. Check latest CI before local QA.
+
+## E001 local evaluation completed
+[Results](results/E001-local-004.md): all 36 runs and checksums passed, paired runtime changes +2.34%, -1.77%, -1.24% for 1/1,8/1,8/8. Context switches essentially unchanged. Inconclusive modest benefit with possible single-thread regression; retain separately, do not promote or stack. Next design worker-local scheduler instrumentation (parks, notifications, scans, picks); maintain unchanged baseline. No local request now. Medium for instrumentation implementation; High before notification-policy changes.
