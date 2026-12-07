@@ -52,3 +52,6 @@ CI 47731198272 failed applying the shutdown hunk to pinned src/lib.rs; prior smo
 
 ## High reasoning E002 design
 Conservative init bitmap <=64 contexts; set under submission lock, clear only on observed init_done, clear at flush, preserve cyclic priority and readiness/wakeups; >64 original scan. Independent E002, no E001. Patch and actual-helper test script committed; neither compiled nor run yet. Next wire separate Nix build, candidate-wide runner and CI gates (60 local timings after green). No local request yet. Source-level argument only; full seek/flush/conformance and >64 runtime gates outstanding. Medium for integration and measurements. See docs/E002-init-candidate-mask.md.
+
+## E002 build and runner integration
+Separate e002 Nix app and baseline-derived decoder, general candidate labeling, wide mode at 1/1,8/1,8/8,16/1,16/16 (six pairs each). CI invokes actual-helper ring-order tests, 8-bit wide smoke and 10-bit normal smoke; original E001 and I001 tests retained. Local QA not requested until CI green. No measured gain or correctness claim yet.

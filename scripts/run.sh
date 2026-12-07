@@ -12,11 +12,13 @@ case "$mode" in
   profile-smoke) repeats=2; resolution=320x240; frames=24; threads=(1 2) ;;
   candidate) repeats=6; resolution=1920x1080; frames=360; threads=(1 8) ;;
   candidate-smoke) repeats=2; resolution=320x240; frames=24; threads=(1 2) ;;
+  candidate-wide) repeats=6; resolution=1920x1080; frames=360; threads=(1 8 16) ;;
+  candidate-smoke-wide) repeats=2; resolution=320x240; frames=24; threads=(1 8 16) ;;
   candidate-smoke10) repeats=2; resolution=320x240; frames=24; threads=(1 2); pix_fmt=yuv420p10le ;;
   trace) repeats=3; resolution=1920x1080; frames=360; threads=(1 8 16) ;;
   trace-smoke) repeats=1; resolution=320x240; frames=24; threads=(1 2) ;;
   smoke) repeats=2; resolution=320x240; frames=24; threads=(1) ;;
-  *) echo "Usage: ravex [local|smoke|isolate|isolate-smoke|profile|profile-smoke|candidate|candidate-smoke|candidate-smoke10|trace|trace-smoke] [--out NEW_DIR]" >&2; exit 2 ;;
+  *) echo "Usage: ravex [local|smoke|isolate|isolate-smoke|profile|profile-smoke|candidate|candidate-smoke|candidate-smoke10|candidate-wide|candidate-smoke-wide|trace|trace-smoke] [--out NEW_DIR]" >&2; exit 2 ;;
 esac
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
 out="$HOME/Downloads/ravex-$mode-$stamp-$$"
@@ -107,16 +109,18 @@ if [[ $mode == trace || $mode == trace-smoke ]]; then
   exit 0
 fi
 if [[ $mode == candidate* ]]; then
-  : "${RAVEX_CANDIDATE:?Run the candidate flake app for E001}"
-  printf 'experiment=E001\npix_fmt=%s\n' "$pix_fmt" >> "$out/config.txt"
+  : "${RAVEX_CANDIDATE:?Run the candidate flake app}"
+  experiment=${RAVEX_EXPERIMENT:-E001}
+  [[ $experiment == E001 || $experiment == E002 ]]
+  printf 'experiment=%s\npix_fmt=%s\n' "$experiment" "$pix_fmt" >> "$out/config.txt"
   sha256sum "$RAVEX_CANDIDATE" >> "$out/environment.txt"
   printf 'threads,delay,pair,order,decoder,elapsed_ns,user_s,system_s,voluntary_switches,involuntary_switches,peak_rss_kib,minor_faults,major_faults\n' > "$out/candidate.csv"
   for t in "${threads[@]}"; do
     delays=(1)
     (( t == 1 )) || delays+=("$t")
     for d in "${delays[@]}"; do
-      p="$out/e001-$t-$d"
-      printf 'E001: %s threads, frame delay %s\n' "$t" "$d"
+      p="$out/${experiment,,}-$t-$d"
+      printf '%s: %s threads, frame delay %s\n' "$experiment" "$t" "$d"
       for name in c baseline candidate; do
         case "$name" in c) bin=$RAVEX_C ;; baseline) bin=$RAVEX_RUST ;; candidate) bin=$RAVEX_CANDIDATE ;; esac
         timeout -k 5s 120s "$bin" -q -i "$clip" -o "$p-$name.md5" --muxer md5 --threads "$t" --framedelay "$d" > "$p-$name-check.log" 2>&1
@@ -142,7 +146,7 @@ if [[ $mode == candidate* ]]; then
       done
     done
   done
-  echo 'E001 correctness checks passed; candidate paired measurements saved.' | tee "$out/summary.txt"
+  echo "$experiment correctness checks passed; candidate paired measurements saved." | tee "$out/summary.txt"
   exit 0
 fi
 if [[ $mode == isolate || $mode == isolate-smoke ]]; then
