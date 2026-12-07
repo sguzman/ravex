@@ -43,3 +43,6 @@ Separate trace derivation from unchanged Rust baseline (no E001). Worker-local c
 
 ## I001 diagnostic collection correction
 CI 47729589332 built instrumented decoder and passed prior tests but failed trace extraction at 2/1. Pinned CLI calls process::exit after close; close signals workers without joining them. Likely worker exit records lost; exact failed stderr unavailable in logs. Diagnostic-only close waits for worker handles to finish after shutdown signal and lock release, bounded by existing subprocess timeout. Require exactly one record per requested worker (none for single-thread). No timed comparison using this build. CI pending; check before local request.
+
+## I001 patch context correction
+CI 47731198272 failed applying the shutdown hunk to pinned src/lib.rs; prior smoke steps passed. Regenerated shutdown hunk from exact pinned source, preserving the original shutdown logic and adding the same diagnostic-only wait. No local run until CI succeeds.

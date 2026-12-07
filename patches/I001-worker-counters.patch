@@ -120,13 +120,14 @@ diff --git a/src/thread_task.rs b/src/thread_task.rs
 diff --git a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs
 +++ b/src/lib.rs
-@@ -865,5 +865,14 @@
+@@ -863,10 +863,18 @@
+ }
+ 
  #[cold]
  pub(crate) fn rav1d_close(c: &Rav1dContext) {
      rav1d_flush(c);
      c.tell_worker_threads_to_die();
-+    // Diagnostic build only: ensure worker exit records reach stderr before
-+    // the CLI terminates the process. The scheduler lock has been released.
++    // Diagnostic build only: wait for worker exit records before CLI exit.
 +    for tc in c.tc.iter() {
 +        if let Rav1dContextTaskType::Worker(handle) = &tc.task {
 +            while !handle.is_finished() {
@@ -135,3 +136,6 @@ diff --git a/src/lib.rs b/src/lib.rs
 +        }
 +    }
  }
+ 
+ /// # Safety
+ ///
