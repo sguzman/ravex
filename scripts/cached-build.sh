@@ -6,8 +6,11 @@ umask 077
 : "${RAVEX_SOURCE:?}" "${RAVEX_VENDOR:?}" "${RAVEX_CARGO:?}" "${RAVEX_RUSTC:?}" "${RAVEX_CC:?}" "${RAVEX_AR:?}" "${RAVEX_BUILD_PATH:?}"
 # Do not include the workspace revision or patch hash in the dependency-cache key.
 # Changing the toolchain, source pin, vendor, or build recipe starts a new cache.
-key=$(printf '%s\n' 'ravex-cache-v1:release:frame-pointers:strip-false' "$RAVEX_SOURCE" "$RAVEX_VENDOR" "$RAVEX_CARGO" "$RAVEX_RUSTC" "$RAVEX_CC" "$RAVEX_AR" "$RAVEX_BUILD_PATH" "$(sha256sum "$0" | cut -d' ' -f1)" | sha256sum | cut -d' ' -f1)
+key=$(printf '%s\n' 'ravex-cache-v1:release:frame-pointers:strip-false' "$RAVEX_SOURCE" "$RAVEX_VENDOR" "$RAVEX_CARGO" "$RAVEX_RUSTC" "$RAVEX_CC" "$RAVEX_AR" "$RAVEX_BUILD_PATH" "$RAVEX_CACHE_RECIPE" | sha256sum | cut -d' ' -f1)
 root="${XDG_CACHE_HOME:-$HOME/.cache}/ravex/build/$key"
+# The pinned rustc wrapper requests -fuse-ld=mold. Make that linker explicit.
+[[ -x "$RAVEX_LINKER_PATH/mold" && -x "$RAVEX_LINKER_PATH/ld.mold" ]] || { echo "Missing pinned mold linker" >&2; exit 1; }
+printf 'Ravex: local cache %s\n' "$root" >&2
 mkdir -p "$root"/{bin,cargo-home,target,home,tmp}
 root=$(realpath "$root")
 exec 9>"$root/build.lock"
@@ -17,7 +20,7 @@ flock 9
 work="$root/source"
 target=x86_64-unknown-linux-gnu
 cargo_env() {
-  env -i HOME="$root/home" TMPDIR="$root/tmp" LC_ALL=C PATH="$RAVEX_BUILD_PATH" \
+  env -i HOME="$root/home" TMPDIR="$root/tmp" LC_ALL=C PATH="$RAVEX_LINKER_PATH:$RAVEX_BUILD_PATH" \
     CARGO_HOME="$root/cargo-home" CARGO_TARGET_DIR="$root/target" \
     CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 CARGO_PROFILE_RELEASE_STRIP=false \
     RUSTC="$RAVEX_RUSTC" CC="$RAVEX_CC" AR="$RAVEX_AR" \

@@ -106,7 +106,7 @@
         stdenv.cc.bintools nasm pkg-config patch ];
       cachedRunner = pkgs.writeShellApplication {
         name = "ravex-cached";
-        runtimeInputs = cacheTools;
+        runtimeInputs = cacheTools ++ [ pkgs.mold ];
         text = ''
           export RAVEX_C="${cDecoder}/bin/dav1d"
           export RAVEX_REV="${self.rev or "uncommitted"}"
@@ -119,6 +119,8 @@
           export RAVEX_CARGO="${pkgs.cargo}/bin/cargo"
           export RAVEX_AR="${pkgs.stdenv.cc.bintools}/bin/ar"
           export RAVEX_BUILD_PATH="${pkgs.lib.makeBinPath cacheTools}"
+          export RAVEX_LINKER_PATH="${pkgs.mold}/bin"
+          export RAVEX_CACHE_RECIPE="${builtins.hashFile "sha256" ./scripts/cache-recipe-v1.txt}"
           export RAVEX_SOURCE="${rust-src}"
           export RAVEX_VENDOR="${rustDecoder.cargoDeps}"
           export RAVEX_E001="${./patches/E001-pending-merge-fast-path.patch}"

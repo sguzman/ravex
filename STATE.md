@@ -61,3 +61,6 @@ Separate e002 Nix app and baseline-derived decoder, general candidate labeling, 
 
 ## Persistent local Cargo cache priority (Forge removed)
 Owner explicitly removed Forge from scope and requested compiled libraries outside Nix store. Added separate cached app and persistent XDG cache keyed on pinned toolchain/source/vendor/build recipe, shared Cargo target, workspace-only clean, verified per-patch binaries, isolated offline Cargo env, paired local baseline/candidate, provenance in archive. Existing Nix derivation lane retained. CI gate checks checksum, Fresh libc/proc-macro2, repeat hit. Not executed yet; check CI, then local calibration and reuse verification before new optimization work. No Forge changes. See docs/local-build-cache.md. High-level design complete; routine CI/implementation Medium.
+
+## Local cache linker correction
+CI 47843018060 passed but local baseline link failed with collect2 cannot find ld; rustc log shows -fuse-ld=mold and compiled dependency artifacts in local cache. Explicitly add pinned mold to isolated PATH (including ld.mold). Freeze original v1 recipe hash via exact original script reference so the existing cache key is preserved for unchanged inputs; no automatic deletion or migration. Compiler flags unchanged. Local reuse and corrected link pending CI and local confirmation. Forge remains excluded.
