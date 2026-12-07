@@ -100,10 +100,39 @@
           exec ${runner}/bin/ravex "$@"
         '';
       };
+      # Local experiment lane: no compiled Rust dependency derivation.
+      cacheTools = with pkgs; [ bash coreutils findutils gawk gnugrep gnused diffutils
+        ffmpeg time gnutar gzip util-linux jq cargo rustc stdenv.cc
+        stdenv.cc.bintools nasm pkg-config patch ];
+      cachedRunner = pkgs.writeShellApplication {
+        name = "ravex-cached";
+        runtimeInputs = cacheTools;
+        text = ''
+          export RAVEX_C="${cDecoder}/bin/dav1d"
+          export RAVEX_REV="${self.rev or "uncommitted"}"
+          export RAVEX_NIXPKGS="b6018f87da91d19d0ab4cf979885689b469cdd41"
+          export RAVEX_RUSTC="${pkgs.rustc}/bin/rustc"
+          export RAVEX_CC="${pkgs.stdenv.cc}/bin/cc"
+          export RAVEX_FFMPEG="${pkgs.ffmpeg}/bin/ffmpeg"
+          export RAVEX_TIMER="${timer}/bin/ravex-timer"
+          export RAVEX_TIME="${pkgs.time}/bin/time"
+          export RAVEX_CARGO="${pkgs.cargo}/bin/cargo"
+          export RAVEX_AR="${pkgs.stdenv.cc.bintools}/bin/ar"
+          export RAVEX_BUILD_PATH="${pkgs.lib.makeBinPath cacheTools}"
+          export RAVEX_SOURCE="${rust-src}"
+          export RAVEX_VENDOR="${rustDecoder.cargoDeps}"
+          export RAVEX_E001="${./patches/E001-pending-merge-fast-path.patch}"
+          export RAVEX_E002="${./patches/E002-init-candidate-mask.patch}"
+          export RAVEX_I001="${./patches/I001-worker-counters.patch}"
+          export RAVEX_RUN_SCRIPT="${./scripts/run.sh}"
+          exec bash ${./scripts/cached-build.sh} "$@"
+        '';
+      };
     in {
-      packages.${system} = { default = runner; dav1d = cDecoder; rav1d = rustDecoder; candidate = candidateRunner; rav1d-e001 = candidateDecoder; e002 = e002Runner; rav1d-e002 = e002Decoder; trace = traceRunner; rav1d-i001 = traceDecoder; };
+      packages.${system} = { default = runner; cached = cachedRunner; dav1d = cDecoder; rav1d = rustDecoder; candidate = candidateRunner; rav1d-e001 = candidateDecoder; e002 = e002Runner; rav1d-e002 = e002Decoder; trace = traceRunner; rav1d-i001 = traceDecoder; };
       apps.${system} = {
         default = { type = "app"; program = "${runner}/bin/ravex"; };
+        cached = { type = "app"; program = "${cachedRunner}/bin/ravex-cached"; };
         candidate = { type = "app"; program = "${candidateRunner}/bin/ravex-candidate"; };
         e002 = { type = "app"; program = "${e002Runner}/bin/ravex-e002"; };
         trace = { type = "app"; program = "${traceRunner}/bin/ravex-trace"; };

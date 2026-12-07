@@ -59,6 +59,15 @@ printf 'mode=%s\nworkspace=%s\nnixpkgs=%s\nC=1a368347e480004ee4b1edd38e4ac1cef50
   "$RAVEX_FFMPEG" -version
   sha256sum "$RAVEX_C" "$RAVEX_RUST"
 } > "$out/environment.txt" 2>&1
+printf 'build_lane=%s\n' "${RAVEX_BUILD_LANE:-nix-derivation}" >> "$out/config.txt"
+if [[ ${RAVEX_BUILD_LANE:-} == local-cargo ]]; then
+  for kind in baseline selected; do
+    case "$kind" in baseline) dir=$RAVEX_CACHE_BASELINE ;; selected) dir=$RAVEX_CACHE_SELECTED ;; esac
+    cp "$dir/build.log" "$out/cache-$kind-build.log"
+    cp "$dir/manifest.txt" "$out/cache-$kind-manifest.txt"
+    cp "$dir/binary.sha256" "$out/cache-$kind-binary.sha256"
+  done
+fi
 cache="${XDG_CACHE_HOME:-$HOME/.cache}/ravex"
 mkdir -p "$cache"
 encoding_key='testsrc2:30fps:8bit:crf32:cpu8:threads4:v1'

@@ -30,3 +30,7 @@ The initial synthetic workload is a pilot and correctness smoke test, not a clai
 ## Experimental decoder E001
 
 After CI validation, `nix run .#candidate -- candidate` compares the unmodified Rust decoder to the patched Rust decoder on the cached pilot clip. It builds only the extra candidate derivation when not cached. See [E001 reasoning and gates](docs/E001-pending-merge-fast-path.md). No system changes or uploads.
+
+## Persistent local compiled dependency cache
+
+The `cached` app builds outside the Nix store using a pinned toolchain and offline vendor sources. `nix run .#cached -- candidate E002 candidate-wide` builds both the baseline and E002 in the same local lane, then benchmarks. Cache root: `${XDG_CACHE_HOME:-$HOME/.cache}/ravex/build/`; shared Cargo target directory per toolchain/source/build recipe, distinct verified binaries per patch. No Forge. Existing Nix-derivation apps remain available for reproducibility. Build metadata and verbose Cargo logs accompany reports. See [build-cache design](docs/local-build-cache.md). Use only after CI passes; do not compare absolute times across lanes without calibration.

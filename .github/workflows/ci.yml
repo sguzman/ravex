@@ -54,6 +54,17 @@ jobs:
           bash scripts/check-candidate.sh "$RUNNER_TEMP/ravex-e002-wide" 1
           nix run path:.#e002 -- candidate-smoke10 --out "$RUNNER_TEMP/ravex-e002-10"
           bash scripts/check-candidate.sh "$RUNNER_TEMP/ravex-e002-10"
+      - name: Validate persistent local Cargo dependency cache
+        run: |
+          export XDG_CACHE_HOME="$RUNNER_TEMP/ravex-cache-validation"
+          nix run path:.#cached -- candidate E002 candidate-smoke --out "$RUNNER_TEMP/ravex-cached-e002"
+          bash scripts/check-candidate.sh "$RUNNER_TEMP/ravex-cached-e002"
+          cmp "$RUNNER_TEMP/ravex-cached-e002/reference.md5" "$RUNNER_TEMP/ravex-candidate-smoke/reference.md5"
+          grep -E 'Fresh (libc|proc-macro2) v' "$RUNNER_TEMP/ravex-cached-e002/cache-selected-build.log"
+          if grep -E 'Compiling (libc|proc-macro2) v' "$RUNNER_TEMP/ravex-cached-e002/cache-selected-build.log"; then exit 1; fi
+          cached_bin=$(nix run path:.#cached -- build E002)
+          test -x "$cached_bin"
+          test "$(sha256sum "$cached_bin" | cut -d' ' -f1)" = "$(cut -d' ' -f1 "$RUNNER_TEMP/ravex-cached-e002/cache-selected-binary.sha256")"
       - name: Upload lock and diagnostic reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -61,6 +72,7 @@ jobs:
           name: ravex-smoke
           path: |
             flake.lock
+            ${{ runner.temp }}/ravex-cached-e002.tar.gz
             ${{ runner.temp }}/ravex-e002-wide.tar.gz
             ${{ runner.temp }}/ravex-e002-10.tar.gz
             ${{ runner.temp }}/ravex-trace.tar.gz
