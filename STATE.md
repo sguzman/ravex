@@ -73,3 +73,6 @@ Separate C-only TLS counter patch, C trace app, three-trial matched matrix and C
 
 ## I002 local results
 [Results](results/I002-local-008.md): 15 trials, 144 worker rows, 21 matching MD5s. Rust/C idle parks ~2.9–3.8x, dispatch signals ~2.1–3.9x. Including C probes total init visits similar, normal scans higher in C. Counts not causal or actual wakeups. Prioritize readiness-gated wakeup hypothesis, High for correctness/liveness audit before any patch, no local QA yet. Cache untouched.
+
+## E003 implemented
+Independent conservative empty-queue dispatch notification suppression, no new readiness locks or changes to progress/flush/grain signaling. Preserve original notification when any queue head or published pending flag, delayed grain or flush is observed. Never clear cond_signaled. Source-level conditional liveness argument, not formal proof. Integrated cached lane (same key) and 8/10-bit smoke with timeout/checksum. See docs/E003-empty-queue-notify.md. CI pending; no owner QA until green. Routine CI and local measurement Medium.

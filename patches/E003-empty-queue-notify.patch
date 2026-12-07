@@ -1,0 +1,29 @@
+diff --git a/src/thread_task.rs b/src/thread_task.rs
+--- a/src/thread_task.rs
++++ b/src/thread_task.rs
+@@ -967,11 +967,20 @@
+         {
+             ttd.cur.update(|cur| cur + 1);
+         }
+-        // we don't need to check cond_signaled here, since we found a task
+-        // after the last signal so we want to re-signal the next waiting thread
+-        // and again won't need to signal after that
+-        ttd.cond_signaled.store(1, Ordering::SeqCst);
+-        ttd.cond.notify_one();
++        // E003: suppress dispatch only when no published queued work is visible.
++        // Never clear cond_signaled here: a concurrent progress signal may own it.
++        // This worker remains active and returns to the scheduler after execution.
++        if c.flush.load(Ordering::SeqCst)
++            || ttd.delayed_fg_exec.get() != 0
++            || c.fc.iter().any(|fc| {
++                let tasks = &fc.task_thread.tasks;
++                tasks.head.load(Ordering::SeqCst).is_some()
++                    || tasks.pending_tasks_merge.load(Ordering::SeqCst)
++            })
++        {
++            ttd.cond_signaled.store(1, Ordering::SeqCst);
++            ttd.cond.notify_one();
++        }
+         drop(task_thread_lock.take().expect("thread lock was not held"));
+ 
+         'found_unlocked: loop {

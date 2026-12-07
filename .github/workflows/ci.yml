@@ -65,6 +65,17 @@ jobs:
           cached_bin=$(nix run path:.#cached -- build E002)
           test -x "$cached_bin"
           test "$(sha256sum "$cached_bin" | cut -d' ' -f1)" = "$(cut -d' ' -f1 "$RUNNER_TEMP/ravex-cached-e002/cache-selected-binary.sha256")"
+      - name: Exercise E003 empty-queue notification suppression
+        run: |
+          export XDG_CACHE_HOME="$RUNNER_TEMP/ravex-cache-validation"
+          for mode in candidate-smoke-wide candidate-smoke10; do
+            nix run path:.#cached -- candidate E003 "$mode" --out "$RUNNER_TEMP/ravex-e003-$mode"
+            wide=0
+            if [[ "$mode" == candidate-smoke-wide ]]; then wide=1; fi
+            bash scripts/check-candidate.sh "$RUNNER_TEMP/ravex-e003-$mode" "$wide"
+          done
+          cmp "$RUNNER_TEMP/ravex-e003-candidate-smoke-wide/reference.md5" "$RUNNER_TEMP/ravex-e002-wide/reference.md5"
+          cmp "$RUNNER_TEMP/ravex-e003-candidate-smoke10/reference.md5" "$RUNNER_TEMP/ravex-e002-10/reference.md5"
       - name: Exercise I002 C scheduler counters
         run: |
           nix run path:.#ctrace -- ctrace-smoke --out "$RUNNER_TEMP/ravex-ctrace"
@@ -77,6 +88,8 @@ jobs:
           name: ravex-smoke
           path: |
             flake.lock
+            ${{ runner.temp }}/ravex-e003-candidate-smoke-wide.tar.gz
+            ${{ runner.temp }}/ravex-e003-candidate-smoke10.tar.gz
             ${{ runner.temp }}/ravex-ctrace.tar.gz
             ${{ runner.temp }}/ravex-cached-e002.tar.gz
             ${{ runner.temp }}/ravex-e002-wide.tar.gz

@@ -151,7 +151,7 @@ fi
 if [[ $mode == candidate* ]]; then
   : "${RAVEX_CANDIDATE:?Run the candidate flake app}"
   experiment=${RAVEX_EXPERIMENT:-E001}
-  [[ $experiment == E001 || $experiment == E002 ]]
+  [[ $experiment == E001 || $experiment == E002 || $experiment == E003 ]]
   printf 'experiment=%s\npix_fmt=%s\n' "$experiment" "$pix_fmt" >> "$out/config.txt"
   sha256sum "$RAVEX_CANDIDATE" >> "$out/environment.txt"
   printf 'threads,delay,pair,order,decoder,elapsed_ns,user_s,system_s,voluntary_switches,involuntary_switches,peak_rss_kib,minor_faults,major_faults\n' > "$out/candidate.csv"

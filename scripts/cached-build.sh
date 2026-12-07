@@ -32,6 +32,7 @@ build_one() {
     baseline) ;;
     E001) patch_file=$RAVEX_E001 ;;
     E002) patch_file=$RAVEX_E002 ;;
+    E003) patch_file=$RAVEX_E003 ;;
     I001) patch_file=$RAVEX_I001 ;;
     *) echo "Unknown variant: $variant" >&2; return 2 ;;
   esac
@@ -82,7 +83,7 @@ command=${1:-}
 shift || true
 case "$command" in
   build)
-    [[ $# == 1 ]] || { echo 'Usage: cached -- build baseline|E001|E002|I001' >&2; exit 2; }
+    [[ $# == 1 ]] || { echo 'Usage: cached -- build baseline|E001|E002|E003|I001' >&2; exit 2; }
     # Do not call build_one in an if/conditional (errexit would be disabled).
     built=$(build_one "$1")
     printf '%s/dav1d\n' "$built"
@@ -91,7 +92,7 @@ case "$command" in
     [[ $# -ge 2 ]] || { echo 'Usage: cached -- candidate E002 candidate-wide [--out DIR]' >&2; exit 2; }
     variant=$1; mode=$2; shift 2
     case "$command:$variant:$mode" in
-      candidate:E001:candidate*|candidate:E002:candidate*|trace:I001:trace|trace:I001:trace-smoke) ;;
+      candidate:E001:candidate*|candidate:E002:candidate*|candidate:E003:candidate*|trace:I001:trace|trace:I001:trace-smoke) ;;
       *) echo 'Invalid variant/mode' >&2; exit 2 ;;
     esac
     baseline=$(build_one baseline)
