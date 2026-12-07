@@ -27,6 +27,10 @@
           "-Dxxhash_muxer=disabled"
         ];
       };
+      cTraceDecoder = cDecoder.overrideAttrs (old: {
+        pname = "ravex-dav1d-i002";
+        patches = (old.patches or []) ++ [ ./patches/I002-c-worker-counters.patch ];
+      });
       rustDecoder = pkgs.rustPlatform.buildRustPackage {
         pname = "ravex-rav1d";
         version = "2e7216c2";
@@ -93,6 +97,13 @@
           exec ${runner}/bin/ravex "$@"
         '';
       };
+      cTraceRunner = pkgs.writeShellApplication {
+        name = "ravex-ctrace";
+        text = ''
+          export RAVEX_CTRACE="${cTraceDecoder}/bin/dav1d"
+          exec ${runner}/bin/ravex "$@"
+        '';
+      };
       traceRunner = pkgs.writeShellApplication {
         name = "ravex-trace";
         text = ''
@@ -131,12 +142,13 @@
         '';
       };
     in {
-      packages.${system} = { default = runner; cached = cachedRunner; dav1d = cDecoder; rav1d = rustDecoder; candidate = candidateRunner; rav1d-e001 = candidateDecoder; e002 = e002Runner; rav1d-e002 = e002Decoder; trace = traceRunner; rav1d-i001 = traceDecoder; };
+      packages.${system} = { default = runner; cached = cachedRunner; dav1d = cDecoder; rav1d = rustDecoder; candidate = candidateRunner; rav1d-e001 = candidateDecoder; e002 = e002Runner; rav1d-e002 = e002Decoder; ctrace = cTraceRunner; dav1d-i002 = cTraceDecoder; trace = traceRunner; rav1d-i001 = traceDecoder; };
       apps.${system} = {
         default = { type = "app"; program = "${runner}/bin/ravex"; };
         cached = { type = "app"; program = "${cachedRunner}/bin/ravex-cached"; };
         candidate = { type = "app"; program = "${candidateRunner}/bin/ravex-candidate"; };
         e002 = { type = "app"; program = "${e002Runner}/bin/ravex-e002"; };
+        ctrace = { type = "app"; program = "${cTraceRunner}/bin/ravex-ctrace"; };
         trace = { type = "app"; program = "${traceRunner}/bin/ravex-trace"; };
       };
       devShells.${system}.default = pkgs.mkShell {

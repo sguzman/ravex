@@ -65,6 +65,11 @@ jobs:
           cached_bin=$(nix run path:.#cached -- build E002)
           test -x "$cached_bin"
           test "$(sha256sum "$cached_bin" | cut -d' ' -f1)" = "$(cut -d' ' -f1 "$RUNNER_TEMP/ravex-cached-e002/cache-selected-binary.sha256")"
+      - name: Exercise I002 C scheduler counters
+        run: |
+          nix run path:.#ctrace -- ctrace-smoke --out "$RUNNER_TEMP/ravex-ctrace"
+          awk -F, 'NR>1 {if(NF!=21 || $10>$9 || $18>$17 || $12>$8+$16) exit 1; n[$2]++; picks[$2]+=$8} END {if(n[1]!=2 || n[2]!=2 || !picks[1] || !picks[2]) exit 1}' "$RUNNER_TEMP/ravex-ctrace/ctrace.csv"
+          cmp "$RUNNER_TEMP/ravex-ctrace/reference.md5" "$RUNNER_TEMP/ravex-trace/reference.md5"
       - name: Upload lock and diagnostic reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -72,6 +77,7 @@ jobs:
           name: ravex-smoke
           path: |
             flake.lock
+            ${{ runner.temp }}/ravex-ctrace.tar.gz
             ${{ runner.temp }}/ravex-cached-e002.tar.gz
             ${{ runner.temp }}/ravex-e002-wide.tar.gz
             ${{ runner.temp }}/ravex-e002-10.tar.gz

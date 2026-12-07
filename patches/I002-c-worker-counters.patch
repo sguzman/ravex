@@ -1,0 +1,106 @@
+diff --git a/src/thread_task.c b/src/thread_task.c
+--- a/src/thread_task.c
++++ b/src/thread_task.c
+@@ -33,1 +33,11 @@
+-#include "src/fg_apply.h"
++#include "src/fg_apply.h"
++#include <stdio.h>
++#include <inttypes.h>
++
++/* Diagnostic-only thread-local counters. Non-worker callers do not contribute. */
++static _Thread_local struct {
++    uint64_t loops, flush_parks, idle_parks, picks, scans, rejected, init_scans;
++    uint64_t dispatch_signals, progress_signals, merge_retries, reset_retries, fg_dispatches;
++    uint64_t probe_scans, probe_rejected, probe_init_scans, probe_calls, progress_calls;
++    int worker, probing, progress;
++} rv;
+@@ -435,2 +445,3 @@
+-        Dav1dFrameContext *const f = &c->fc[(first + i) % c->n_fc];
+-        if (atomic_load_explicit(&f->task_thread.init_done, memory_order_relaxed)) continue;
++        Dav1dFrameContext *const f = &c->fc[(first + i) % c->n_fc];
++        if (rv.worker) { if (rv.probing) rv.probe_init_scans++; else rv.init_scans++; }
++        if (atomic_load_explicit(&f->task_thread.init_done, memory_order_relaxed)) continue;
+@@ -522,1 +533,2 @@
+-            if (task_ready(c, f, t)) {
++            if (rv.worker) { if (rv.probing) rv.probe_scans++; else rv.scans++; }
++            if (task_ready(c, f, t)) {
+@@ -527,3 +539,4 @@
+-            f->task_thread.task_cur_prev = t;
+-        }
+-        ttd->cur++;
++            if (rv.worker) { if (rv.probing) rv.probe_rejected++; else rv.rejected++; }
++            f->task_thread.task_cur_prev = t;
++        }
++        ttd->cur++;
+@@ -549,2 +562,9 @@
+-    const int signal = !atomic_load_explicit(&ttd->cond_signaled, memory_order_relaxed) &&
+-                       has_ready_task(c, ttd);
++    int signal = 0;
++    if (!atomic_load_explicit(&ttd->cond_signaled, memory_order_relaxed)) {
++        if (rv.worker) { rv.probing = 1; rv.probe_calls++; }
++        signal = has_ready_task(c, ttd);
++        if (rv.worker) rv.probing = 0;
++    }
++    if (rv.worker && signal) {
++        if (rv.progress) rv.progress_signals++; else rv.dispatch_signals++;
++    }
+@@ -562,5 +582,10 @@
+-    if (atomic_load_explicit(&ttd->cond_signaled, memory_order_relaxed)) return;
+-    if (!pthread_mutex_trylock(&ttd->lock))
+-        unlock_and_signal(c, ttd);
+-    else if (!atomic_fetch_or_explicit(&ttd->cond_signaled, 1, memory_order_relaxed))
+-        pthread_cond_signal(&ttd->cond);
++    if (rv.worker) rv.progress_calls++;
++    if (atomic_load_explicit(&ttd->cond_signaled, memory_order_relaxed)) return;
++    if (!pthread_mutex_trylock(&ttd->lock)) {
++        rv.progress = 1;
++        unlock_and_signal(c, ttd);
++        rv.progress = 0;
++    } else if (!atomic_fetch_or_explicit(&ttd->cond_signaled, 1, memory_order_relaxed)) {
++        if (rv.worker) rv.progress_signals++;
++        pthread_cond_signal(&ttd->cond);
++    }
+@@ -685,1 +710,2 @@
+-    dav1d_set_thread_name("dav1d-worker");
++    dav1d_set_thread_name("dav1d-worker");
++    rv.worker = 1;
+@@ -690,1 +716,2 @@
+-        if (atomic_load_explicit(c->flush, memory_order_relaxed)) goto park;
++        rv.loops++;
++        if (atomic_load_explicit(c->flush, memory_order_relaxed)) { rv.flush_parks++; goto park; }
+@@ -693,2 +720,3 @@
+-        if (ttd->delayed_fg.exec) { // run delayed film grain first
+-            delayed_fg_task(c, ttd);
++        if (ttd->delayed_fg.exec) { // run delayed film grain first
++            rv.fg_dispatches++;
++            delayed_fg_task(c, ttd);
+@@ -725,3 +753,4 @@
+-        if (reset_task_cur(c, ttd, NULL)) continue;
+-        if (merge_pending(c)) continue;
+-    park:
++        if (reset_task_cur(c, ttd, NULL)) { rv.reset_retries++; continue; }
++        if (merge_pending(c)) { rv.merge_retries++; continue; }
++        rv.idle_parks++;
++    park:
+@@ -738,2 +767,3 @@
+-    found:
+-        // remove t from list
++    found:
++        rv.picks++;
++        // remove t from list
+@@ -939,4 +969,11 @@
+-    pthread_mutex_unlock(&ttd->lock);
+-
+-    return NULL;
+-}
++    pthread_mutex_unlock(&ttd->lock);
++    fprintf(stderr, "RAVEX_CTRACE,%" PRIu64 ",%" PRIu64 ",%" PRIu64 ",%" PRIu64
++            ",%" PRIu64 ",%" PRIu64 ",%" PRIu64 ",%" PRIu64 ",%" PRIu64
++            ",%" PRIu64 ",%" PRIu64 ",%" PRIu64 ",%" PRIu64 ",%" PRIu64
++            ",%" PRIu64 ",%" PRIu64 ",%" PRIu64 "\n",
++            rv.loops, rv.flush_parks, rv.idle_parks, rv.picks, rv.scans, rv.rejected,
++            rv.init_scans, rv.dispatch_signals, rv.progress_signals, rv.merge_retries,
++            rv.reset_retries, rv.fg_dispatches, rv.probe_scans, rv.probe_rejected,
++            rv.probe_init_scans, rv.probe_calls, rv.progress_calls);
++    return NULL;
++}

@@ -67,3 +67,6 @@ CI 47843018060 passed but local baseline link failed with collect2 cannot find l
 
 ## Local cache validation complete
 [Results](results/CACHE-local-007.md): 60 timings/30 pairs, all 16 MD5s identical, preserved cache key, 39 Fresh records per build, only rav1d and rav1d-cli compiled, ~35s each. Local linker fixed. E002 still neutral/inconclusive; don't promote. Separate-session cached baseline modestly slower than old Nix baseline, not controlled equivalence. New paired comparisons use same cached lane for both Rust binaries. Actual CLI flags show thin LTO; do not assume manifest fat LTO. Next implement C scheduler diagnostics for direct comparison, no new local QA until CI validates. Forge excluded.
+
+## I002 C diagnostic instrumentation
+Separate C-only TLS counter patch, C trace app, three-trial matched matrix and CI smoke. C readiness probes separately counted from main scans; conditional signals distinguished from progress calls; no shared atomics or timing claims. C close joins workers, no diagnostic shutdown modification. See docs/I002-c-worker-counters.md. Existing cached Rust lane untouched. CI pending; no owner QA until green.

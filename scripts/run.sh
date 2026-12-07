@@ -15,10 +15,12 @@ case "$mode" in
   candidate-wide) repeats=6; resolution=1920x1080; frames=360; threads=(1 8 16) ;;
   candidate-smoke-wide) repeats=2; resolution=320x240; frames=24; threads=(1 8 16) ;;
   candidate-smoke10) repeats=2; resolution=320x240; frames=24; threads=(1 2); pix_fmt=yuv420p10le ;;
+  ctrace) repeats=3; resolution=1920x1080; frames=360; threads=(1 8 16) ;;
+  ctrace-smoke) repeats=1; resolution=320x240; frames=24; threads=(1 2) ;;
   trace) repeats=3; resolution=1920x1080; frames=360; threads=(1 8 16) ;;
   trace-smoke) repeats=1; resolution=320x240; frames=24; threads=(1 2) ;;
   smoke) repeats=2; resolution=320x240; frames=24; threads=(1) ;;
-  *) echo "Usage: ravex [local|smoke|isolate|isolate-smoke|profile|profile-smoke|candidate|candidate-smoke|candidate-smoke10|candidate-wide|candidate-smoke-wide|trace|trace-smoke] [--out NEW_DIR]" >&2; exit 2 ;;
+  *) echo "Usage: ravex [local|smoke|isolate|isolate-smoke|profile|profile-smoke|candidate|candidate-smoke|candidate-smoke10|candidate-wide|candidate-smoke-wide|trace|trace-smoke|ctrace|ctrace-smoke] [--out NEW_DIR]" >&2; exit 2 ;;
 esac
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
 out="$HOME/Downloads/ravex-$mode-$stamp-$$"
@@ -87,6 +89,35 @@ clip="$cache/$key.ivf"
 sha256sum "$clip" > "$out/input.sha256"
 ffprobe -v error -count_frames -select_streams v:0 -show_entries stream=codec_name,width,height,pix_fmt,nb_read_frames -of json "$clip" > "$out/input.json"
 jq -e --arg n "$frames" '.streams[0].nb_read_frames == $n' "$out/input.json" >/dev/null
+if [[ $mode == ctrace || $mode == ctrace-smoke ]]; then
+  : "${RAVEX_CTRACE:?Run ctrace app}"
+  sha256sum "$RAVEX_CTRACE" >> "$out/environment.txt"
+  printf 'threads,delay,trial,worker_row,loops,flush_parks,idle_parks,picks,scans,rejected,init_scans,dispatch_signals,progress_signals,merge_retries,reset_retries,fg_dispatches,probe_scans,probe_rejected,probe_init_scans,probe_calls,progress_calls\n' > "$out/ctrace.csv"
+  for t in "${threads[@]}"; do
+    delays=(1)
+    (( t == 1 )) || delays+=("$t")
+    for d in "${delays[@]}"; do
+      p="$out/i002-$t-$d"
+      timeout -k 5s 120s "$RAVEX_C" -q -i "$clip" -o "$p-c.md5" --muxer md5 --threads "$t" --framedelay "$d" > "$p-c.log" 2>&1
+      test -s "$p-c.md5"
+      if [[ -f "$out/reference.md5" ]]; then cmp "$out/reference.md5" "$p-c.md5"; else cp "$p-c.md5" "$out/reference.md5"; fi
+      for ((i=1;i<=repeats;i++)); do
+        prefix="$p-$i"
+        timeout -k 5s 120s "$RAVEX_CTRACE" -q -i "$clip" -o "$prefix.md5" --muxer md5 --threads "$t" --framedelay "$d" > "$prefix.log" 2>&1
+        cmp "$out/reference.md5" "$prefix.md5"
+        awk -F, -v t="$t" -v d="$d" -v i="$i" '/^RAVEX_CTRACE,/ {
+          if(NF!=18) exit 1
+          for(k=2;k<=18;k++) if($k !~ /^[0-9]+$/) exit 1
+          printf "%s,%s,%s,%s",t,d,i,++n
+          for(k=2;k<=18;k++) printf ",%s",$k
+          printf "\n"
+        } END {if(t>1 && n!=t) exit 1; if(t==1 && n!=0) exit 1}' "$prefix.log" >> "$out/ctrace.csv"
+      done
+    done
+  done
+  echo 'I002 C scheduler diagnostic checks passed (not performance timings).' | tee "$out/summary.txt"
+  exit 0
+fi
 if [[ $mode == trace || $mode == trace-smoke ]]; then
   : "${RAVEX_TRACE:?Run the trace flake app}"
   sha256sum "$RAVEX_TRACE" >> "$out/environment.txt"
