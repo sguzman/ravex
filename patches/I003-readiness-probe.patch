@@ -1,0 +1,173 @@
+diff --git a/src/thread_task.rs b/src/thread_task.rs
+--- a/src/thread_task.rs
++++ b/src/thread_task.rs
+@@ -761,1 +761,119 @@
+-pub fn rav1d_worker_task(task_thread: Arc<Rav1dTaskContextTaskThread>) {
++// I003 diagnostic only: inspect published queues without selecting or mutating tasks.
++// Unknown is deliberately conservative; never block on an additional lock.
++#[derive(Clone, Copy, PartialEq, Eq)]
++enum Probe { Empty, Blocked, Possible, Unknown }
++
++fn probe_task(c: &Rav1dContext, fc: &Rav1dFrameContext, t: &Rav1dTask) -> Probe {
++    use Probe::*;
++    let ft = &fc.task_thread;
++    if ft.error.load(Ordering::SeqCst) != 0 {
++        return Unknown;
++    }
++    if t.type_0 == TaskType::Init {
++        return Possible;
++    }
++    if t.type_0 == TaskType::InitCdf {
++        if c.fc.len() <= 1 || ft.init_done.load(Ordering::SeqCst) != 0 {
++            return Unknown;
++        }
++        let Some(cdf) = fc.in_cdf.try_read() else { return Unknown };
++        return if cdf.progress().map_or(true, |p| p.load(Ordering::SeqCst) != 0) {
++            Possible
++        } else { Blocked };
++    }
++    if matches!(t.type_0, TaskType::TileEntropy | TaskType::TileReconstruction) {
++        let Some(f) = fc.data.try_read() else { return Unknown };
++        let Some(ts) = f.ts.get(t.tile_idx as usize) else { return Unknown };
++        let tp = t.type_0 == TaskType::TileEntropy;
++        let p1 = ts.progress[tp as usize].load(Ordering::SeqCst);
++        if p1 < t.sby { return Blocked; }
++        if p1 == TILE_ERROR { return Unknown; }
++        if c.fc.len() > 1 && !tp {
++            let p2 = ts.progress[1].load(Ordering::SeqCst);
++            if p2 <= t.sby {
++                return if ft.error.load(Ordering::SeqCst) == 0 { Blocked } else { Unknown };
++            }
++            if p2 == TILE_ERROR { return Unknown; }
++        }
++        if c.fc.len() > 1 {
++            let Some(hdr) = f.frame_hdr.as_ref() else { return Unknown };
++            if !hdr.frame_type.is_key_or_intra() && t.deps_skip.get() < 7 {
++                // Avoid touching DisjointMut lowest-pixel storage in a probe.
++                // Entropy reference progress is independent of that storage.
++                if !tp { return Unknown; }
++                let Some(lowest) = (t.sby + 1).checked_shl((f.sb_shift + 2) as u32) else { return Unknown };
++                for n in t.deps_skip.get().max(0)..7 {
++                    let Some(p) = f.refp[n as usize].progress.as_ref() else { return Unknown };
++                    let p3 = p[0].load(Ordering::SeqCst);
++                    if p3 == FRAME_ERROR { return Unknown; }
++                    if p3 < lowest as u32 {
++                        return if ft.error.load(Ordering::SeqCst) == 0 { Blocked } else { Unknown };
++                    }
++                }
++            }
++        }
++        return Possible;
++    }
++    if t.recon_progress != 0 {
++        let Some(f) = fc.data.try_read() else { return Unknown };
++        let Some(hdr) = f.frame_hdr.as_ref() else { return Unknown };
++        let p = t.type_0 == TaskType::EntropyProgress;
++        if p && fc.frame_thread_progress.entropy.load(Ordering::SeqCst) < t.sby {
++            return Blocked;
++        }
++        let row = f.frame_thread.next_tile_row[p as usize].get();
++        let cols = hdr.tiling.cols as usize;
++        if row < 0 || cols == 0 { return Unknown; }
++        let Some(start) = (row as usize).checked_mul(cols) else { return Unknown };
++        let Some(end) = start.checked_add(cols) else { return Unknown };
++        let Some(tiles) = f.ts.get(start..end) else { return Unknown };
++        return if tiles.iter().any(|ts| ts.progress[p as usize].load(Ordering::SeqCst) < t.recon_progress) {
++            Blocked
++        } else { Possible };
++    }
++    if t.type_0 == TaskType::Cdef {
++        if t.sby <= 0 { return Unknown; }
++        let Some(prog) = fc.frame_thread_progress.copy_lpf.try_read() else { return Unknown };
++        let Some(word) = prog.get(((t.sby - 1) >> 5) as usize) else { return Unknown };
++        return if word.load(Ordering::SeqCst) & (1u32 << ((t.sby - 1) & 31)) != 0 {
++            Possible
++        } else { Blocked };
++    }
++    if t.deblock_progress == 0 { return Unknown; }
++    if fc.frame_thread_progress.deblock.load(Ordering::SeqCst) >= t.deblock_progress {
++        Possible
++    } else { Blocked }
++}
++
++fn probe_dispatch(c: &Rav1dContext, ttd: &TaskThreadData) -> (Probe, u64) {
++    use Probe::*;
++    if c.flush.load(Ordering::SeqCst) || ttd.delayed_fg_exec.get() != 0 {
++        return (Unknown, 0);
++    }
++    let mut outcome = Empty;
++    let mut visits = 0;
++    for fc in c.fc.iter() {
++        let tasks = &fc.task_thread.tasks;
++        if tasks.pending_tasks_merge.load(Ordering::SeqCst) {
++            outcome = Unknown;
++        }
++        let mut idx = tasks.head.load(Ordering::SeqCst);
++        if idx.is_none() { continue; }
++        let Some(queue) = tasks.tasks.try_read() else { outcome = Unknown; continue };
++        while let Some(raw) = idx.raw_index() {
++            if visits == 128 { return (Unknown, visits); }
++            let Some(t) = queue.get(raw as usize) else { return (Unknown, visits) };
++            visits += 1;
++            match probe_task(c, fc, t) {
++                Possible => return (Possible, visits),
++                Unknown => outcome = Unknown,
++                Blocked if outcome == Empty => outcome = Blocked,
++                _ => {}
++            }
++            idx = t.next();
++        }
++    }
++    (outcome, visits)
++}
++
++pub fn rav1d_worker_task(task_thread: Arc<Rav1dTaskContextTaskThread>) {
+@@ -787,2 +905,3 @@
+-    let mut task_thread_lock = Some(ttd.lock.lock());
+-    'outer: while !tc.task_thread.die.get() {
++    let (mut empty, mut blocked, mut possible, mut unknown, mut visits) = (0u64, 0u64, 0u64, 0u64, 0u64);
++    let mut task_thread_lock = Some(ttd.lock.lock());
++    'outer: while !tc.task_thread.die.get() {
+@@ -973,3 +1092,11 @@
+-        ttd.cond_signaled.store(1, Ordering::SeqCst);
+-        ttd.cond.notify_one();
+-        drop(task_thread_lock.take().expect("thread lock was not held"));
++        let (probe, count) = probe_dispatch(c, ttd);
++        visits += count;
++        match probe {
++            Probe::Empty => empty += 1,
++            Probe::Blocked => blocked += 1,
++            Probe::Possible => possible += 1,
++            Probe::Unknown => unknown += 1,
++        }
++        ttd.cond_signaled.store(1, Ordering::SeqCst);
++        ttd.cond.notify_one();
++        drop(task_thread_lock.take().expect("thread lock was not held"));
+@@ -1422,2 +1549,3 @@
+-    drop(task_thread_lock.take().expect("thread lock was not held"));
+-}
++    drop(task_thread_lock.take().expect("thread lock was not held"));
++    eprintln!("RAVEX_PROBE,{},{empty},{blocked},{possible},{unknown},{visits}", empty + blocked + possible + unknown);
++}
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -863,10 +863,18 @@
+ }
+ 
+ #[cold]
+ pub(crate) fn rav1d_close(c: &Rav1dContext) {
+     rav1d_flush(c);
+     c.tell_worker_threads_to_die();
++    // Diagnostic build only: wait for worker exit records before CLI exit.
++    for tc in c.tc.iter() {
++        if let Rav1dContextTaskType::Worker(handle) = &tc.task {
++            while !handle.is_finished() {
++                std::thread::yield_now();
++            }
++        }
++    }
+ }
+ 
+ /// # Safety
+ ///

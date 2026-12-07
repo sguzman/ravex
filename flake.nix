@@ -138,6 +138,7 @@
           export RAVEX_E002="${./patches/E002-init-candidate-mask.patch}"
           export RAVEX_E003="${./patches/E003-empty-queue-notify.patch}"
           export RAVEX_I001="${./patches/I001-worker-counters.patch}"
+          export RAVEX_I003="${./patches/I003-readiness-probe.patch}"
           export RAVEX_RUN_SCRIPT="${./scripts/run.sh}"
           exec bash ${./scripts/cached-build.sh} "$@"
         '';

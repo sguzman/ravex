@@ -79,3 +79,6 @@ Independent conservative empty-queue dispatch notification suppression, no new r
 
 ## E003 local outcome
 [Results](results/E003-local-009.md): 60 timings, 16 matching checksums. Paired changes +2.59,+1.15,+0.99,-1.16,+0.02%; voluntary switches essentially unchanged. Do not promote or stack. Single-thread difference cannot be attributed to worker dispatch. Baseline binary hit, candidate dependency reuse. Next readiness-gated design audit / diagnostic-first consideration, High for synchronization correctness; no new owner QA yet.
+
+## I003 readiness probe design and implementation
+E003 inconclusive. High-level audit found original selector mutates error/deps_skip, successor queue and cursors; do not reuse it as a predicate. Independent diagnostic-only bounded scan of published queues, four classifications, nonblocking try-read, no queue mutations or DisjointMut access, unchanged notification. Measure opportunity before behavioral candidate. Cached build lane, no key change. CI pending; no local QA until green. Medium for CI/results. See docs/I003-readiness-probe.md.

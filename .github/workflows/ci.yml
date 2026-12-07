@@ -76,6 +76,12 @@ jobs:
           done
           cmp "$RUNNER_TEMP/ravex-e003-candidate-smoke-wide/reference.md5" "$RUNNER_TEMP/ravex-e002-wide/reference.md5"
           cmp "$RUNNER_TEMP/ravex-e003-candidate-smoke10/reference.md5" "$RUNNER_TEMP/ravex-e002-10/reference.md5"
+      - name: Exercise I003 read-only readiness probe
+        run: |
+          export XDG_CACHE_HOME="$RUNNER_TEMP/ravex-cache-validation"
+          nix run path:.#cached -- trace I003 probe-smoke --out "$RUNNER_TEMP/ravex-i003"
+          awk -F, 'NR>1 {if(NF!=10 || $5!=$6+$7+$8+$9 || $10>128*$5) exit 1; n[$2]++; picks[$2]+=$5} END {if(n[1]!=2 || n[2]!=2 || !picks[1] || !picks[2]) exit 1}' "$RUNNER_TEMP/ravex-i003/probe.csv"
+          cmp "$RUNNER_TEMP/ravex-i003/reference.md5" "$RUNNER_TEMP/ravex-candidate-smoke/reference.md5"
       - name: Exercise I002 C scheduler counters
         run: |
           nix run path:.#ctrace -- ctrace-smoke --out "$RUNNER_TEMP/ravex-ctrace"
@@ -88,6 +94,7 @@ jobs:
           name: ravex-smoke
           path: |
             flake.lock
+            ${{ runner.temp }}/ravex-i003.tar.gz
             ${{ runner.temp }}/ravex-e003-candidate-smoke-wide.tar.gz
             ${{ runner.temp }}/ravex-e003-candidate-smoke10.tar.gz
             ${{ runner.temp }}/ravex-ctrace.tar.gz
