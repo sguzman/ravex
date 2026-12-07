@@ -46,3 +46,6 @@ CI 47729589332 built instrumented decoder and passed prior tests but failed trac
 
 ## I001 patch context correction
 CI 47731198272 failed applying the shutdown hunk to pinned src/lib.rs; prior smoke steps passed. Regenerated shutdown hunk from exact pinned source, preserving the original shutdown logic and adding the same diagnostic-only wait. No local run until CI succeeds.
+
+## I001 local results
+[Results](results/I001-local-005.md): 15 runs, 144 worker records, all hashes equal. 503002/1004267 median init frame visits at 8/8 and 16/16; picks nearly constant, no failed removals. C also has init scan; no differential cost established. Next compare C scheduler counters or inspect scan cost, with High for invariant-sensitive candidate design. No local QA now. E001 not promoted.
