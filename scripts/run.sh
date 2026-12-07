@@ -99,7 +99,7 @@ if [[ $mode == trace || $mode == trace-smoke ]]; then
           printf "%s,%s,%s,%s",t,d,i,++n
           for(k=2;k<=14;k++) printf ",%s",$k
           printf "\n"
-        } END {if(t>1 && n==0) exit 1}' "$prefix.log" >> "$out/trace.csv"
+        } END {if(t>1 && n!=t) {print "Expected " t " worker records, got " n+0 > "/dev/stderr"; exit 1} if(t==1 && n!=0) exit 1}' "$prefix.log" >> "$out/trace.csv"
       done
     done
   done

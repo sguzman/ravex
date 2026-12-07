@@ -40,3 +40,6 @@ Run 47710765449 failed before decoder execution: duplicate dynamic apps.${system
 
 ## I001 scheduler diagnostic instrumentation
 Separate trace derivation from unchanged Rust baseline (no E001). Worker-local counters for idle/flush parks, dispatch/progress notification attempts, scans/rejects, picks, init visits, retries, grain dispatch and remove failures. One stderr record at worker exit, no shared instrumentation atomics. Trace mode cached clip 1/1,8/1,8/8,16/1,16/16 three trials; C MD5 per config, trace MD5 each trial, timeout and schema. CI pending; do not request local until green. Diagnostic counters are partial, perturb scheduling and are not timings. See docs/I001-worker-counters.md. Medium.
+
+## I001 diagnostic collection correction
+CI 47729589332 built instrumented decoder and passed prior tests but failed trace extraction at 2/1. Pinned CLI calls process::exit after close; close signals workers without joining them. Likely worker exit records lost; exact failed stderr unavailable in logs. Diagnostic-only close waits for worker handles to finish after shutdown signal and lock release, bounded by existing subprocess timeout. Require exactly one record per requested worker (none for single-thread). No timed comparison using this build. CI pending; check before local request.
