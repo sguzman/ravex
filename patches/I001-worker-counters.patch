@@ -1,0 +1,119 @@
+diff --git a/src/thread_task.rs b/src/thread_task.rs
+--- a/src/thread_task.rs
++++ b/src/thread_task.rs
+@@ -784,9 +784,13 @@
+         reset_task_cur(c, ttd, u32::MAX);
+     }
+ 
++    // Worker-local diagnostic counters; emitted only at worker exit.
++    let (mut loops, mut flush_parks, mut idle_parks, mut picks, mut scans, mut rejected, mut init_scans, mut dispatch_signals, mut progress_signals, mut merge_retries, mut reset_retries, mut fg_dispatches, mut remove_failures) = (0u64, 0u64, 0u64, 0u64, 0u64, 0u64, 0u64, 0u64, 0u64, 0u64, 0u64, 0u64, 0u64);
+     let mut task_thread_lock = Some(ttd.lock.lock());
+     'outer: while !tc.task_thread.die.get() {
++        loops += 1;
+         if c.flush.load(Ordering::SeqCst) {
++            flush_parks += 1;
+             park(c, &mut tc, ttd, task_thread_lock.as_mut().unwrap());
+             continue 'outer;
+         }
+@@ -794,6 +798,7 @@
+         merge_pending(c);
+         if ttd.delayed_fg_exec.get() != 0 {
+             // run delayed film grain first
++            fg_dispatches += 1;
+             delayed_fg_task(ttd, &mut task_thread_lock);
+             continue 'outer;
+         }
+@@ -804,6 +809,7 @@
+                 'init_tasks: for fc in
+                     wrapping_iter(c.fc.iter(), ttd.first.load(Ordering::SeqCst) as usize)
+                 {
++                    init_scans += 1;
+                     let tasks = &fc.task_thread.tasks;
+                     if fc.task_thread.init_done.load(Ordering::SeqCst) != 0 {
+                         continue 'init_tasks;
+@@ -852,6 +858,7 @@
+                     tasks.head.load(Ordering::SeqCst)
+                 };
+                 while t_idx.is_some() {
++                    scans += 1;
+                     let t = tasks.index(t_idx);
+                     'next: {
+                         if t.type_0 == TaskType::InitCdf {
+@@ -940,6 +947,7 @@
+                         }
+                     }
+                     // next:
++                    rejected += 1;
+                     prev_t = t_idx;
+                     t_idx = t.next();
+                     tasks.cur_prev.set(prev_t);
+@@ -947,11 +955,14 @@
+                 ttd.cur.update(|cur| cur + 1);
+             }
+             if reset_task_cur(c, ttd, u32::MAX) != 0 {
++                reset_retries += 1;
+                 continue 'outer;
+             }
+             if merge_pending(c) != 0 {
++                merge_retries += 1;
+                 continue 'outer;
+             }
++            idle_parks += 1;
+             park(c, &mut tc, ttd, task_thread_lock.as_mut().unwrap());
+             continue 'outer;
+         };
+@@ -959,6 +970,7 @@
+         // remove t from list
+         let Some(mut t) = fc.task_thread.tasks.remove(t_idx, prev_t) else {
+             // Another thread already consumed the task
++            remove_failures += 1;
+             eprintln!("Task {t_idx:?} already consumed");
+             continue 'outer;
+         };
+@@ -970,6 +982,8 @@
+         // we don't need to check cond_signaled here, since we found a task
+         // after the last signal so we want to re-signal the next waiting thread
+         // and again won't need to signal after that
++        picks += 1;
++        dispatch_signals += 1;
+         ttd.cond_signaled.store(1, Ordering::SeqCst);
+         ttd.cond.notify_one();
+         drop(task_thread_lock.take().expect("thread lock was not held"));
+@@ -1124,6 +1138,7 @@
+                                 ts.progress[p_1 as usize].store(progress, Ordering::SeqCst);
+                                 reset_task_cur_async(ttd, t.frame_idx, c.fc.len() as u32);
+                                 if ttd.cond_signaled.fetch_or(1, Ordering::SeqCst) == 0 {
++                                    progress_signals += 1;
+                                     ttd.cond.notify_one();
+                                 }
+                                 continue 'found_unlocked;
+@@ -1188,6 +1203,7 @@
+                                 unreachable!();
+                             }
+                             if ttd.cond_signaled.fetch_or(1, Ordering::SeqCst) == 0 {
++                                progress_signals += 1;
+                                 ttd.cond.notify_one();
+                             }
+                         }
+@@ -1231,6 +1247,7 @@
+                             );
+                             reset_task_cur_async(ttd, t.frame_idx, c.fc.len() as u32);
+                             if ttd.cond_signaled.fetch_or(1, Ordering::SeqCst) == 0 {
++                                progress_signals += 1;
+                                 ttd.cond.notify_one();
+                             }
+                         } else if seq_hdr.cdef != 0 || !f.lf.restore_planes.is_empty() {
+@@ -1270,6 +1287,7 @@
+                             drop(f);
+                             reset_task_cur_async(ttd, t.frame_idx, c.fc.len() as u32);
+                             if ttd.cond_signaled.fetch_or(1, Ordering::SeqCst) == 0 {
++                                progress_signals += 1;
+                                 ttd.cond.notify_one();
+                             }
+                         }
+@@ -1420,4 +1438,5 @@
+         }
+     }
+     drop(task_thread_lock.take().expect("thread lock was not held"));
++    eprintln!("RAVEX_TRACE,{loops},{flush_parks},{idle_parks},{picks},{scans},{rejected},{init_scans},{dispatch_signals},{progress_signals},{merge_retries},{reset_retries},{fg_dispatches},{remove_failures}");
+ }

@@ -48,6 +48,10 @@
         pname = "ravex-rav1d-e001";
         patches = (old.patches or []) ++ [ ./patches/E001-pending-merge-fast-path.patch ];
       });
+      traceDecoder = rustDecoder.overrideAttrs (old: {
+        pname = "ravex-rav1d-i001";
+        patches = (old.patches or []) ++ [ ./patches/I001-worker-counters.patch ];
+      });
       timer = pkgs.runCommand "ravex-monotonic-timer" {
         nativeBuildInputs = [ pkgs.rustc pkgs.stdenv.cc ];
       } ''
@@ -77,11 +81,19 @@
           exec ${runner}/bin/ravex "$@"
         '';
       };
+      traceRunner = pkgs.writeShellApplication {
+        name = "ravex-trace";
+        text = ''
+          export RAVEX_TRACE="${traceDecoder}/bin/dav1d"
+          exec ${runner}/bin/ravex "$@"
+        '';
+      };
     in {
-      packages.${system} = { default = runner; dav1d = cDecoder; rav1d = rustDecoder; candidate = candidateRunner; rav1d-e001 = candidateDecoder; };
+      packages.${system} = { default = runner; dav1d = cDecoder; rav1d = rustDecoder; candidate = candidateRunner; rav1d-e001 = candidateDecoder; trace = traceRunner; rav1d-i001 = traceDecoder; };
       apps.${system} = {
         default = { type = "app"; program = "${runner}/bin/ravex"; };
         candidate = { type = "app"; program = "${candidateRunner}/bin/ravex-candidate"; };
+        trace = { type = "app"; program = "${traceRunner}/bin/ravex-trace"; };
       };
       devShells.${system}.default = pkgs.mkShell {
         packages = with pkgs; [ bash rustc cargo clang llvm meson ninja nasm pkg-config shellcheck ffmpeg jq hyperfine ];

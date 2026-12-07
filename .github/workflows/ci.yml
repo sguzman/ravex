@@ -42,6 +42,11 @@ jobs:
             nix run path:.#candidate -- "$mode" --out "$RUNNER_TEMP/ravex-$mode"
             bash scripts/check-candidate.sh "$RUNNER_TEMP/ravex-$mode"
           done
+      - name: Exercise I001 scheduler diagnostics
+        run: |
+          nix run path:.#trace -- trace-smoke --out "$RUNNER_TEMP/ravex-trace"
+          awk -F, 'NR>1 {if(NF!=17 || $8>$9+$11 || $12!=$8 || $10>$9) exit 1; if($1==2) {n[$2]++; picks[$2]+=$8}} END {if(!n[1] || !n[2] || !picks[1] || !picks[2]) exit 1}' "$RUNNER_TEMP/ravex-trace/trace.csv"
+          test "$(cat "$RUNNER_TEMP/ravex-trace/exit-code.txt")" = 0
       - name: Upload lock and diagnostic reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -49,6 +54,7 @@ jobs:
           name: ravex-smoke
           path: |
             flake.lock
+            ${{ runner.temp }}/ravex-trace.tar.gz
             ${{ runner.temp }}/ravex-candidate-smoke.tar.gz
             ${{ runner.temp }}/ravex-candidate-smoke10.tar.gz
             ${{ runner.temp }}/ravex-profile.tar.gz

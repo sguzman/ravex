@@ -13,8 +13,10 @@ case "$mode" in
   candidate) repeats=6; resolution=1920x1080; frames=360; threads=(1 8) ;;
   candidate-smoke) repeats=2; resolution=320x240; frames=24; threads=(1 2) ;;
   candidate-smoke10) repeats=2; resolution=320x240; frames=24; threads=(1 2); pix_fmt=yuv420p10le ;;
+  trace) repeats=3; resolution=1920x1080; frames=360; threads=(1 8 16) ;;
+  trace-smoke) repeats=1; resolution=320x240; frames=24; threads=(1 2) ;;
   smoke) repeats=2; resolution=320x240; frames=24; threads=(1) ;;
-  *) echo "Usage: ravex [local|smoke|isolate|isolate-smoke|profile|profile-smoke|candidate|candidate-smoke|candidate-smoke10] [--out NEW_DIR]" >&2; exit 2 ;;
+  *) echo "Usage: ravex [local|smoke|isolate|isolate-smoke|profile|profile-smoke|candidate|candidate-smoke|candidate-smoke10|trace|trace-smoke] [--out NEW_DIR]" >&2; exit 2 ;;
 esac
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
 out="$HOME/Downloads/ravex-$mode-$stamp-$$"
@@ -74,6 +76,36 @@ clip="$cache/$key.ivf"
 sha256sum "$clip" > "$out/input.sha256"
 ffprobe -v error -count_frames -select_streams v:0 -show_entries stream=codec_name,width,height,pix_fmt,nb_read_frames -of json "$clip" > "$out/input.json"
 jq -e --arg n "$frames" '.streams[0].nb_read_frames == $n' "$out/input.json" >/dev/null
+if [[ $mode == trace || $mode == trace-smoke ]]; then
+  : "${RAVEX_TRACE:?Run the trace flake app}"
+  sha256sum "$RAVEX_TRACE" >> "$out/environment.txt"
+  printf 'threads,delay,trial,worker_row,loops,flush_parks,idle_parks,picks,scans,rejected,init_scans,dispatch_signals,progress_signals,merge_retries,reset_retries,fg_dispatches,remove_failures\n' > "$out/trace.csv"
+  for t in "${threads[@]}"; do
+    delays=(1)
+    (( t == 1 )) || delays+=("$t")
+    for d in "${delays[@]}"; do
+      p="$out/i001-$t-$d"
+      printf 'I001: %s threads, frame delay %s\n' "$t" "$d"
+      timeout -k 5s 120s "$RAVEX_C" -q -i "$clip" -o "$p-c.md5" --muxer md5 --threads "$t" --framedelay "$d" > "$p-c.log" 2>&1
+      test -s "$p-c.md5"
+      if [[ -f "$out/reference.md5" ]]; then cmp "$out/reference.md5" "$p-c.md5"; else cp "$p-c.md5" "$out/reference.md5"; fi
+      for ((i=1;i<=repeats;i++)); do
+        prefix="$p-$i"
+        timeout -k 5s 120s "$RAVEX_TRACE" -q -i "$clip" -o "$prefix.md5" --muxer md5 --threads "$t" --framedelay "$d" > "$prefix.log" 2>&1
+        cmp "$out/reference.md5" "$prefix.md5"
+        awk -F, -v t="$t" -v d="$d" -v i="$i" '/^RAVEX_TRACE,/ {
+          if(NF!=14) exit 1
+          for(k=2;k<=14;k++) if($k !~ /^[0-9]+$/) exit 1
+          printf "%s,%s,%s,%s",t,d,i,++n
+          for(k=2;k<=14;k++) printf ",%s",$k
+          printf "\n"
+        } END {if(t>1 && n==0) exit 1}' "$prefix.log" >> "$out/trace.csv"
+      done
+    done
+  done
+  echo 'I001 correctness checks passed; diagnostic counters saved (not performance timings).' | tee "$out/summary.txt"
+  exit 0
+fi
 if [[ $mode == candidate* ]]; then
   : "${RAVEX_CANDIDATE:?Run the candidate flake app for E001}"
   printf 'experiment=E001\npix_fmt=%s\n' "$pix_fmt" >> "$out/config.txt"

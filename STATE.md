@@ -37,3 +37,6 @@ Run 47710765449 failed before decoder execution: duplicate dynamic apps.${system
 
 ## E001 local evaluation completed
 [Results](results/E001-local-004.md): all 36 runs and checksums passed, paired runtime changes +2.34%, -1.77%, -1.24% for 1/1,8/1,8/8. Context switches essentially unchanged. Inconclusive modest benefit with possible single-thread regression; retain separately, do not promote or stack. Next design worker-local scheduler instrumentation (parks, notifications, scans, picks); maintain unchanged baseline. No local request now. Medium for instrumentation implementation; High before notification-policy changes.
+
+## I001 scheduler diagnostic instrumentation
+Separate trace derivation from unchanged Rust baseline (no E001). Worker-local counters for idle/flush parks, dispatch/progress notification attempts, scans/rejects, picks, init visits, retries, grain dispatch and remove failures. One stderr record at worker exit, no shared instrumentation atomics. Trace mode cached clip 1/1,8/1,8/8,16/1,16/16 three trials; C MD5 per config, trace MD5 each trial, timeout and schema. CI pending; do not request local until green. Diagnostic counters are partial, perturb scheduling and are not timings. See docs/I001-worker-counters.md. Medium.
