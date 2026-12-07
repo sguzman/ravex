@@ -70,3 +70,6 @@ CI 47843018060 passed but local baseline link failed with collect2 cannot find l
 
 ## I002 C diagnostic instrumentation
 Separate C-only TLS counter patch, C trace app, three-trial matched matrix and CI smoke. C readiness probes separately counted from main scans; conditional signals distinguished from progress calls; no shared atomics or timing claims. C close joins workers, no diagnostic shutdown modification. See docs/I002-c-worker-counters.md. Existing cached Rust lane untouched. CI pending; no owner QA until green.
+
+## I002 local results
+[Results](results/I002-local-008.md): 15 trials, 144 worker rows, 21 matching MD5s. Rust/C idle parks ~2.9–3.8x, dispatch signals ~2.1–3.9x. Including C probes total init visits similar, normal scans higher in C. Counts not causal or actual wakeups. Prioritize readiness-gated wakeup hypothesis, High for correctness/liveness audit before any patch, no local QA yet. Cache untouched.
