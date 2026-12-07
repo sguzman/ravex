@@ -55,3 +55,6 @@ Conservative init bitmap <=64 contexts; set under submission lock, clear only on
 
 ## E002 build and runner integration
 Separate e002 Nix app and baseline-derived decoder, general candidate labeling, wide mode at 1/1,8/1,8/8,16/1,16/16 (six pairs each). CI invokes actual-helper ring-order tests, 8-bit wide smoke and 10-bit normal smoke; original E001 and I001 tests retained. Local QA not requested until CI green. No measured gain or correctness claim yet.
+
+## E002 local evaluation and build efficiency priority
+[Results](results/E002-local-006.md): 60/60 runs, 16 identical checksum files, median paired changes +0.51,+0.68,-0.18,-0.35,-0.29% across 1/1,8/1,8/8,16/1,16/16. No material gain; keep E002 separate. Owner observed full dependency recompilation; priority before next local run is reusable compiled dependencies with pinned compiler and validation of comparable baseline. Preserve existing authoritative Nix build, isolate optional Forge LLVM-only trial and keep it off timed workload. No Forge package/toolchain verified or trial executed. Next implement cache lane and check CI, then equivalent C diagnostics before further speculative scheduler changes. Medium for implementation.
