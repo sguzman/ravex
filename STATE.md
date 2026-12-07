@@ -76,3 +76,6 @@ Separate C-only TLS counter patch, C trace app, three-trial matched matrix and C
 
 ## E003 implemented
 Independent conservative empty-queue dispatch notification suppression, no new readiness locks or changes to progress/flush/grain signaling. Preserve original notification when any queue head or published pending flag, delayed grain or flush is observed. Never clear cond_signaled. Source-level conditional liveness argument, not formal proof. Integrated cached lane (same key) and 8/10-bit smoke with timeout/checksum. See docs/E003-empty-queue-notify.md. CI pending; no owner QA until green. Routine CI and local measurement Medium.
+
+## E003 local outcome
+[Results](results/E003-local-009.md): 60 timings, 16 matching checksums. Paired changes +2.59,+1.15,+0.99,-1.16,+0.02%; voluntary switches essentially unchanged. Do not promote or stack. Single-thread difference cannot be attributed to worker dispatch. Baseline binary hit, candidate dependency reuse. Next readiness-gated design audit / diagnostic-first consideration, High for synchronization correctness; no new owner QA yet.
